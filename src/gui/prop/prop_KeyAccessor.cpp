@@ -1,5 +1,6 @@
 #include "core/TimeKeyExpans.h"
 #include "core/TimeCacheAccessor.h"
+#include "core/TimeKeyGatherer.h"
 #include "ctrl/TimeLineUtil.h"
 #include "gui/prop/prop_KeyAccessor.h"
 
@@ -404,10 +405,25 @@ namespace prop {
 
     void KeyAccessor::knockNewImage(const img::ResourceHandle& aHandle) {
         ASSERT_AND_RETURN_INVALID_TARGET();
+        if (!refreshCurrentFrame())
+            return;
+
         auto newKey = new core::ImageKey();
         newKey->setImage(aHandle);
         newKey->resetGridMesh();
         newKey->setImageOffsetByCenter();
+
+        auto previousKey = (core::ImageKey*)core::TimeKeyGatherer::findLastKey(
+            currline().map(core::TimeKeyType_Image), mProject->animator().currentFrame()
+        );
+        if (!previousKey) {
+            previousKey = (core::ImageKey*)currline().defaultKey(core::TimeKeyType_Image);
+        }
+        if (previousKey && previousKey->hasImage()) {
+            const QVector2D resourceMove(aHandle->pos() - previousKey->data().resource()->pos());
+            newKey->setImageOffset(previousKey->data().imageOffset() + resourceMove);
+        }
+
         assignParam(newKey);
         ctrl::TimeLineUtil::pushNewImageKey(*mProject, *mTarget, getFrame(), newKey);
     }

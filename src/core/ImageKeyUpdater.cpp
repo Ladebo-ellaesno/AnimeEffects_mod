@@ -30,9 +30,12 @@ public:
             key->resetGridMesh(cellSize);
 
             // update image offset
-            const QVector2D move(target.nextImage->pos() - target.prevImage->pos());
+            const QSize prevSize = target.prevImage->image().pixelSize();
+            const QSize nextSize = target.nextImage->image().pixelSize();
+            const QVector2D prevCenterOffset(-prevSize.width() * 0.5f, -prevSize.height() * 0.5f);
+            const QVector2D nextCenterOffset(-nextSize.width() * 0.5f, -nextSize.height() * 0.5f);
             target.prevOffset = imageOffset;
-            target.nextOffset = target.prevOffset + move;
+            target.nextOffset = target.prevOffset + nextCenterOffset - prevCenterOffset;
             key->data().setImageOffset(target.nextOffset);
 
             // create transition data

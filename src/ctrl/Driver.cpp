@@ -169,7 +169,8 @@ void Driver::updateProjectAttribute() {
 }
 
 void Driver::renderGL(
-    const core::RenderInfo& aRenderInfo, core::ObjectNode* aGridTarget, core::ObjectNode* aRenderRoot
+    const core::RenderInfo& aRenderInfo, core::ObjectNode* aGridTarget, core::ObjectNode* aRenderRoot,
+    bool aUseWorkingCache
 ) {
     auto& tree = mProject.objectTree();
     auto info = aRenderInfo;
@@ -180,14 +181,14 @@ void Driver::renderGL(
     }
 
     if (aRenderRoot) {
-        tree.renderSubtree(info, false, *aRenderRoot);
+        tree.renderSubtree(info, aUseWorkingCache, *aRenderRoot);
     } else {
-        tree.render(info, false);
+        tree.render(info, aUseWorkingCache);
     }
 
     if (aGridTarget && aGridTarget->renderer()) {
         info.isGrid = true;
-        core::TimeCacheAccessor accessor(*aGridTarget, tree.timeCacheLock(), info.time, false);
+        core::TimeCacheAccessor accessor(*aGridTarget, tree.timeCacheLock(), info.time, aUseWorkingCache);
         aGridTarget->renderer()->render(info, accessor);
     }
 }

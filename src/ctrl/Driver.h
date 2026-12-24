@@ -37,7 +37,8 @@ public:
     void updateProjectAttribute();
 
     void renderGL(
-        const core::RenderInfo& aRenderInfo, core::ObjectNode* aGridTarget, core::ObjectNode* aRenderRoot = nullptr
+        const core::RenderInfo& aRenderInfo, core::ObjectNode* aGridTarget, core::ObjectNode* aRenderRoot = nullptr,
+        bool aUseWorkingCache = false
     );
     void renderQt(const core::RenderInfo& aRenderInfo, QPainter& aPainter);
 

@@ -657,7 +657,7 @@ void MainDisplayWidget::paintGL() {
             time.frame.set(aFrame);
             clearFramebuffer(*mOnionFramebuffer, true);
             if (settings.scope == OnionSkinScope::Scene || onionRenderRoot) {
-                renderScene(time, *mOnionFramebuffer, false, onionRenderRoot);
+                renderScene(time, *mOnionFramebuffer, false, onionRenderRoot, true);
             }
             compositeOnionSkinTexture(
                 *targetFramebuffer, mOnionFramebuffer->texture(), destinationFramebuffer->texture(),
@@ -785,7 +785,7 @@ void MainDisplayWidget::clearFramebuffer(QOpenGLFramebufferObject& aFramebuffer,
 
 void MainDisplayWidget::renderScene(
     const core::TimeInfo& aTime, QOpenGLFramebufferObject& aFramebuffer, bool aShowLayerMesh,
-    core::ObjectNode* aRenderRoot
+    core::ObjectNode* aRenderRoot, bool aUseWorkingCache
 ) {
     mClippingFrame->clearTexture();
     mClippingFrame->resetClippingId();
@@ -810,7 +810,7 @@ void MainDisplayWidget::renderScene(
     XC_ASSERT(mRenderInfo->dest != 0);
 
     auto gridTarget = aShowLayerMesh ? mDriver->currentTarget() : nullptr;
-    mDriver->renderGL(*mRenderInfo, gridTarget, aRenderRoot);
+    mDriver->renderGL(*mRenderInfo, gridTarget, aRenderRoot, aUseWorkingCache);
     GL_CHECK_ERROR();
 
     if (!aFramebuffer.release()) {

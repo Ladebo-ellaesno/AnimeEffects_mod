@@ -99,7 +99,7 @@ private:
     void clearFramebuffer(QOpenGLFramebufferObject& aFramebuffer, bool aTransparent);
     void renderScene(
         const core::TimeInfo& aTime, QOpenGLFramebufferObject& aFramebuffer, bool aShowLayerMesh,
-        core::ObjectNode* aRenderRoot = nullptr
+        core::ObjectNode* aRenderRoot = nullptr, bool aUseWorkingCache = false
     );
     void drawOnionSkinTexture(GLuint aTexture, const QColor& aTint, float aOpacity);
     void compositeOnionSkinTexture(

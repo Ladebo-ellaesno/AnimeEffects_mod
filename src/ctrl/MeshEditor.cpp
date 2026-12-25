@@ -34,9 +34,8 @@ public:
     ~CurrentGLContext() { gl::Global::doneCurrent(); }
 };
 
-bool hasSameMeshGeometry(const MeshKey::Data& aLeft, const MeshKey::Data& aRight) {
-    if (aLeft.vertexCount() != aRight.vertexCount() || aLeft.indexCount() != aRight.indexCount() ||
-        aLeft.originOffset() != aRight.originOffset()) {
+bool hasSameMeshShape(const MeshKey::Data& aLeft, const MeshKey::Data& aRight) {
+    if (aLeft.vertexCount() != aRight.vertexCount() || aLeft.indexCount() != aRight.indexCount()) {
         return false;
     }
 
@@ -54,6 +53,10 @@ bool hasSameMeshGeometry(const MeshKey::Data& aLeft, const MeshKey::Data& aRight
         }
     }
     return true;
+}
+
+bool hasSameMeshGeometry(const MeshKey::Data& aLeft, const MeshKey::Data& aRight) {
+    return aLeft.originOffset() == aRight.originOffset() && hasSameMeshShape(aLeft, aRight);
 }
 
 bool hasValidMeshDataObject(const QJsonObject& aMesh) {
@@ -314,8 +317,18 @@ bool MeshEditor::copyMeshAndFFDData() {
     }
 
     QJsonObject package;
-    package["Version"] = 1;
+    package["Version"] = 2;
     package["Mesh"] = meshData.data().serializeToJson();
+    QJsonObject sourceImageMesh;
+    if (imageKey) {
+        MeshKey::Data sourceImageMeshData;
+        if (!sourceImageMeshData.copyFrom(imageKey->data().gridMesh())) {
+            mUILogger.pushLog(UILog::tr("The source image mesh could not be validated."), UILogType_Warn);
+            return false;
+        }
+        sourceImageMesh = sourceImageMeshData.serializeToJson();
+    }
+    package["SourceImageMesh"] = sourceImageMesh;
     QJsonArray ffdKeys;
     const int sourceFrame = qMax(0, sourceKey->frame());
     const TimeLine::MapType& ffdMap = line.map(TimeKeyType_FFD);
@@ -360,14 +373,17 @@ bool MeshEditor::pasteMeshAndFFDData() {
     }
 
     const QJsonDocument document = QJsonDocument::fromJson(mimeData->data(kMeshAndFFDDataMimeType));
-    if (!document.isObject() || document.object()["Version"].toInt() != 1) {
+    if (!document.isObject() || document.object()["Version"].toInt() != 2) {
         mUILogger.pushLog(UILog::tr("The clipboard mesh and FFD data is invalid."), UILogType_Warn);
         return false;
     }
 
     const QJsonObject package = document.object();
     const QJsonObject meshJson = package["Mesh"].toObject();
-    if (!package["FFDKeys"].isArray() || !hasValidMeshDataObject(meshJson)) {
+    const QJsonObject sourceImageMeshJson = package["SourceImageMesh"].toObject();
+    if (!package["FFDKeys"].isArray() ||
+        (!sourceImageMeshJson.isEmpty() && !hasValidMeshDataObject(sourceImageMeshJson)) ||
+        !hasValidMeshDataObject(meshJson)) {
         mUILogger.pushLog(UILog::tr("The clipboard mesh data is invalid."), UILogType_Warn);
         return false;
     }
@@ -402,8 +418,32 @@ bool MeshEditor::pasteMeshAndFFDData() {
     }
 
     TimeLine& line = *mTarget->timeLine();
+    auto targetImageKey = static_cast<ImageKey*>(TimeKeyGatherer::findLastKey(line.map(TimeKeyType_Image), currentFrame));
+    if (!targetImageKey) {
+        targetImageKey = static_cast<ImageKey*>(line.defaultKey(TimeKeyType_Image));
+    }
     MeshKey* targetMeshKey = static_cast<MeshKey*>(line.timeKey(TimeKeyType_Mesh, currentFrame));
     const bool createMeshKey = !targetMeshKey;
+    if (createMeshKey && targetImageKey) {
+        if (sourceImageMeshJson.isEmpty()) {
+            mUILogger.pushLog(
+                UILog::tr("The clipboard does not contain source image data to verify mesh compatibility."),
+                UILogType_Warn
+            );
+            return false;
+        }
+        MeshKey::Data sourceImageMesh;
+        MeshKey::Data targetImageMesh;
+        if (!sourceImageMesh.deserializeFromJson(sourceImageMeshJson) ||
+            !targetImageMesh.copyFrom(targetImageKey->data().gridMesh()) ||
+            !hasSameMeshShape(sourceImageMesh, targetImageMesh)) {
+            mUILogger.pushLog(
+                UILog::tr("The source and target image meshes are incompatible."), UILogType_Warn
+            );
+            return false;
+        }
+        nextMeshData.setOriginOffset(targetImageKey->data().imageOffset());
+    }
     if (targetMeshKey) {
         MeshKey::Data targetData = targetMeshKey->data();
         if (!hasSameMeshGeometry(targetData, nextMeshData)) {

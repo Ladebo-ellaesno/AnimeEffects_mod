@@ -49,6 +49,8 @@ ToolWidget::ToolWidget(
     mMeshPanel->onParamUpdated.connect(this, &ToolWidget::onParamUpdated);
     mMeshPanel->onCopyMeshDataRequested.connect(this, &ToolWidget::onCopyMeshDataRequested);
     mMeshPanel->onPasteMeshDataRequested.connect(this, &ToolWidget::onPasteMeshDataRequested);
+    mMeshPanel->onCopyMeshAndFFDDataRequested.connect(this, &ToolWidget::onCopyMeshAndFFDDataRequested);
+    mMeshPanel->onPasteMeshAndFFDDataRequested.connect(this, &ToolWidget::onPasteMeshAndFFDDataRequested);
     mMeshPanel->hide();
 
     updateGeometry();
@@ -265,6 +267,18 @@ void ToolWidget::onCopyMeshDataRequested() {
 void ToolWidget::onPasteMeshDataRequested() {
     if (mDriver) {
         mDriver->pasteMeshData();
+    }
+}
+
+void ToolWidget::onCopyMeshAndFFDDataRequested() {
+    if (mDriver) {
+        mDriver->copyMeshAndFFDData();
+    }
+}
+
+void ToolWidget::onPasteMeshAndFFDDataRequested() {
+    if (mDriver) {
+        mDriver->pasteMeshAndFFDData();
     }
 }
 

@@ -330,4 +330,16 @@ bool Driver::pasteMeshData() {
     return static_cast<MeshEditor*>(mEditor.data())->pasteMeshData();
 }
 
+bool Driver::copyMeshAndFFDData() {
+    if (mToolType != ToolType_Mesh || !mEditor)
+        return false;
+    return static_cast<MeshEditor*>(mEditor.data())->copyMeshAndFFDData();
+}
+
+bool Driver::pasteMeshAndFFDData() {
+    if (mToolType != ToolType_Mesh || !mEditor)
+        return false;
+    return static_cast<MeshEditor*>(mEditor.data())->pasteMeshAndFFDData();
+}
+
 } // namespace ctrl

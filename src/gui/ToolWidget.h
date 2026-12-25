@@ -66,6 +66,8 @@ private:
     void onParamUpdated(bool aLayoutChanged);
     void onCopyMeshDataRequested();
     void onPasteMeshDataRequested();
+    void onCopyMeshAndFFDDataRequested();
+    void onPasteMeshAndFFDDataRequested();
 
     ViaPoint& mViaPoint;
     GUIResources& mResources;

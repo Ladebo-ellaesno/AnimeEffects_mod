@@ -49,6 +49,8 @@ public:
     void updateParam(const MeshParam& aParam);
     bool copyImageMeshData();
     bool pasteMeshData();
+    bool copyMeshAndFFDData();
+    bool pasteMeshAndFFDData();
 
 private:
     void drawOutline(const core::RenderInfo& aRenderInfo, QPainter& aPainter);

@@ -24,6 +24,8 @@ public:
     void updateParam(const MeshParam& aParam);
     bool copyImageMeshData();
     bool pasteMeshData();
+    bool copyMeshAndFFDData();
+    bool pasteMeshAndFFDData();
     virtual bool updateCursor(const core::CameraInfo& aCamera, const core::AbstractCursor& aCursor);
     virtual void updateEvent(EventType);
 

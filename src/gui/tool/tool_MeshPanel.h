@@ -25,6 +25,8 @@ namespace tool {
         util::Signaler<void(bool)> onParamUpdated;
         util::Signaler<void()> onCopyMeshDataRequested;
         util::Signaler<void()> onPasteMeshDataRequested;
+        util::Signaler<void()> onCopyMeshAndFFDDataRequested;
+        util::Signaler<void()> onPasteMeshAndFFDDataRequested;
 
     private:
         void createMode();
@@ -34,6 +36,8 @@ namespace tool {
         QScopedPointer<SingleOutItem> mTypeGroup;
         QPushButton* mCopyMeshData;
         QPushButton* mPasteMeshData;
+        QPushButton* mCopyMeshAndFFDData;
+        QPushButton* mPasteMeshAndFFDData;
     };
 
 } // namespace tool

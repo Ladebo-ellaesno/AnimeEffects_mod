@@ -10,7 +10,8 @@ namespace gui {
 namespace tool {
 
     MeshPanel::MeshPanel(QWidget* aParent, GUIResources& aResources):
-        QGroupBox(aParent), mResources(aResources), mParam(), mTypeGroup(), mCopyMeshData(), mPasteMeshData() {
+        QGroupBox(aParent), mResources(aResources), mParam(), mTypeGroup(), mCopyMeshData(), mPasteMeshData(),
+        mCopyMeshAndFFDData(), mPasteMeshAndFFDData() {
         this->setTitle(tr("Mesh Editing"));
         createMode();
     }
@@ -39,6 +40,14 @@ namespace tool {
         mPasteMeshData = new QPushButton(tr("Paste Mesh Data"), this);
         mPasteMeshData->setToolTip(tr("Paste mesh data into a mesh key at the current frame."));
         connect(mPasteMeshData, &QPushButton::clicked, this, [=]() { onPasteMeshDataRequested(); });
+
+        mCopyMeshAndFFDData = new QPushButton(tr("Copy Mesh + FFD"), this);
+        mCopyMeshAndFFDData->setToolTip(tr("Copy the current mesh and its dependent FFD keys."));
+        connect(mCopyMeshAndFFDData, &QPushButton::clicked, this, [=]() { onCopyMeshAndFFDDataRequested(); });
+
+        mPasteMeshAndFFDData = new QPushButton(tr("Paste Mesh + FFD"), this);
+        mPasteMeshAndFFDData->setToolTip(tr("Paste the mesh and dependent FFD keys at the current frame."));
+        connect(mPasteMeshAndFFDData, &QPushButton::clicked, this, [=]() { onPasteMeshAndFFDDataRequested(); });
     }
 
     int MeshPanel::updateGeometry(const QPoint& aPos, int aWidth) {
@@ -54,6 +63,10 @@ namespace tool {
         mCopyMeshData->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
         curPos.setY(curPos.y() + 27);
         mPasteMeshData->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
+        curPos.setY(curPos.y() + 27);
+        mCopyMeshAndFFDData->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
+        curPos.setY(curPos.y() + 27);
+        mPasteMeshAndFFDData->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
         curPos.setY(curPos.y() + 27);
 
         // myself

@@ -1,11 +1,15 @@
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMimeData>
 #include "cmnd/BasicCommands.h"
 #include "cmnd/ScopedMacro.h"
+#include "ctrl/TimeLineUtil.h"
+#include "core/FFDKey.h"
 #include "core/ImageKey.h"
+#include "core/TimeKeyBlender.h"
 #include "core/TimeKeyExpans.h"
 #include "core/TimeKeyGatherer.h"
 #include "core/ObjectNodeUtil.h"
@@ -23,6 +27,7 @@ namespace ctrl {
 
 namespace {
 const char* kMeshDataMimeType = "application/x-animeeffects-mesh-data";
+const char* kMeshAndFFDDataMimeType = "application/x-animeeffects-mesh-ffd-data";
 
 class CurrentGLContext {
 public:
@@ -49,6 +54,84 @@ bool hasSameMeshGeometry(const MeshKey::Data& aLeft, const MeshKey::Data& aRight
             return false;
         }
     }
+    return true;
+}
+
+bool hasValidMeshDataObject(const QJsonObject& aMesh) {
+    const int vertexCount = aMesh["VertexCount"].toInt(-1);
+    const int edgeCount = aMesh["EdgeCount"].toInt(-1);
+    const int faceCount = aMesh["FaceCount"].toInt(-1);
+    const QJsonArray vertices = aMesh["Vertices"].toArray();
+    const QJsonArray edges = aMesh["Edges"].toArray();
+    const QJsonArray faces = aMesh["Faces"].toArray();
+    if (vertexCount < 3 || edgeCount < 3 || faceCount < 1 || vertices.size() != vertexCount ||
+        edges.size() != edgeCount || faces.size() != faceCount || !aMesh["OriginOffsetX"].isDouble() ||
+        !aMesh["OriginOffsetY"].isDouble()) {
+        return false;
+    }
+
+    for (const QJsonValue& value : vertices) {
+        const QJsonObject vertex = value.toObject();
+        if (!vertex["X"].isDouble() || !vertex["Y"].isDouble()) {
+            return false;
+        }
+    }
+    for (const QJsonValue& value : edges) {
+        const QJsonObject edge = value.toObject();
+        const int v0 = edge["edgeVtx0"].toInt(-1);
+        const int v1 = edge["edgeVtx1"].toInt(-1);
+        if (v0 < 0 || v0 >= vertexCount || v1 < 0 || v1 >= vertexCount || v0 == v1) {
+            return false;
+        }
+    }
+    for (const QJsonValue& value : faces) {
+        const QJsonObject face = value.toObject();
+        const int e0 = face["faceEdge0"].toInt(-1);
+        const int e1 = face["faceEdge1"].toInt(-1);
+        const int e2 = face["faceEdge2"].toInt(-1);
+        if (e0 < 0 || e0 >= edgeCount || e1 < 0 || e1 >= edgeCount || e2 < 0 || e2 >= edgeCount) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool readFFDData(const QJsonObject& aObject, int aVertexCount, int& aFrameOffset, FFDKey::Data& aData) {
+    const QJsonObject ffdJson = aObject["FFD"].toObject();
+    const int vertexCount = ffdJson["VertexCount"].toInt(-1);
+    const QJsonArray positions = ffdJson["Positions"].toArray();
+    if (!aObject["FrameOffset"].isDouble() ||
+        aObject["FrameOffset"].toDouble() != aObject["FrameOffset"].toInt() ||
+        vertexCount != aVertexCount || positions.size() != vertexCount ||
+        !aObject["eType"].isString() || !aObject["eRange"].isString() || !aObject["eWeight"].isDouble()) {
+        return false;
+    }
+
+    const QString easingType = aObject["eType"].toString();
+    const QString easingRange = aObject["eRange"].toString();
+    const auto type = util::Easing::easingToEnum(easingType);
+    const auto range = util::Easing::rangeToEnum(easingRange);
+    if (util::Easing::getTypeName(type) != easingType || util::Easing::getRangeName(range) != easingRange) {
+        return false;
+    }
+
+    for (const QJsonValue& value : positions) {
+        const QJsonObject position = value.toObject();
+        if (!position["X"].isDouble() || !position["Y"].isDouble() || !position["Z"].isDouble()) {
+            return false;
+        }
+    }
+
+    FFDKey key;
+    key.deserializeFromJson(aObject);
+    aData = key.data();
+    aData.easing().type = type;
+    aData.easing().range = range;
+    aData.easing().weight = aObject["eWeight"].toDouble();
+    if (!aData.easing().isValidParam()) {
+        return false;
+    }
+    aFrameOffset = aObject["FrameOffset"].toInt();
     return true;
 }
 }
@@ -190,6 +273,176 @@ bool MeshEditor::pasteMeshData() {
     }
 
     mUILogger.pushLog(UILog::tr("Mesh data pasted at the current frame."), UILogType_Info);
+    return true;
+}
+
+bool MeshEditor::copyMeshAndFFDData() {
+    if (!mTarget || !mTarget->timeLine()) {
+        mUILogger.pushLog(UILog::tr("Select a layer before copying mesh and FFD data."), UILogType_Info);
+        return false;
+    }
+
+    TimeLine& line = *mTarget->timeLine();
+    const TimeInfo time = mProject.currentTimeInfo();
+    ImageKey* imageKey = TimeKeyBlender::getImageKey(*mTarget.node, time);
+    MeshKey* meshKey = TimeKeyBlender::getMeshKey(*mTarget.node, time);
+    TimeKey* sourceKey = nullptr;
+    LayerMesh* sourceMesh = nullptr;
+    if (imageKey && (!meshKey || imageKey->frame() > meshKey->frame())) {
+        sourceKey = imageKey;
+        sourceMesh = &imageKey->data().gridMesh();
+    } else if (meshKey) {
+        sourceKey = meshKey;
+        sourceMesh = &meshKey->data();
+    }
+    if (!sourceKey || !sourceMesh) {
+        mUILogger.pushLog(UILog::tr("The layer has no mesh to copy."), UILogType_Info);
+        return false;
+    }
+
+    CurrentGLContext context;
+    MeshKey meshData;
+    if (imageKey && sourceKey == imageKey) {
+        if (!meshData.data().copyFrom(*sourceMesh)) {
+            mUILogger.pushLog(UILog::tr("The image mesh could not be copied."), UILogType_Warn);
+            return false;
+        }
+    } else {
+        meshData.data() = meshKey->data();
+    }
+
+    QJsonObject package;
+    package["Version"] = 1;
+    package["Mesh"] = meshData.data().serializeToJson();
+    QJsonArray ffdKeys;
+    const int sourceFrame = qMax(0, sourceKey->frame());
+    const TimeLine::MapType& ffdMap = line.map(TimeKeyType_FFD);
+    for (auto itr = ffdMap.cbegin(); itr != ffdMap.cend(); ++itr) {
+        auto ffdKey = static_cast<FFDKey*>(itr.value());
+        if (ffdKey->parent() != sourceKey) {
+            continue;
+        }
+        if (ffdKey->data().count() != meshData.data().vertexCount()) {
+            mUILogger.pushLog(UILog::tr("A dependent FFD key does not match the source mesh topology."), UILogType_Warn);
+            return false;
+        }
+        QJsonObject ffdObject;
+        ffdObject["FrameOffset"] = ffdKey->frame() - sourceFrame;
+        ffdObject["eType"] = util::Easing::getTypeName(ffdKey->data().easing().type);
+        ffdObject["eRange"] = util::Easing::getRangeName(ffdKey->data().easing().range);
+        ffdObject["eWeight"] = ffdKey->data().easing().weight;
+        ffdObject["FFD"] = ffdKey->serializeToJson();
+        ffdKeys.append(ffdObject);
+    }
+    package["FFDKeys"] = ffdKeys;
+
+    auto mimeData = new QMimeData();
+    mimeData->setData(kMeshAndFFDDataMimeType, QJsonDocument(package).toJson());
+    QGuiApplication::clipboard()->setMimeData(mimeData);
+    mUILogger.pushLog(
+        UILog::tr("Mesh and %1 dependent FFD key(s) copied to the clipboard.").arg(ffdKeys.size()), UILogType_Info
+    );
+    return true;
+}
+
+bool MeshEditor::pasteMeshAndFFDData() {
+    if (!mTarget || !mTarget->timeLine()) {
+        mUILogger.pushLog(UILog::tr("Select a layer before pasting mesh and FFD data."), UILogType_Info);
+        return false;
+    }
+
+    const QMimeData* mimeData = QGuiApplication::clipboard()->mimeData();
+    if (!mimeData->hasFormat(kMeshAndFFDDataMimeType)) {
+        mUILogger.pushLog(UILog::tr("The clipboard does not contain mesh and FFD data."), UILogType_Info);
+        return false;
+    }
+
+    const QJsonDocument document = QJsonDocument::fromJson(mimeData->data(kMeshAndFFDDataMimeType));
+    if (!document.isObject() || document.object()["Version"].toInt() != 1) {
+        mUILogger.pushLog(UILog::tr("The clipboard mesh and FFD data is invalid."), UILogType_Warn);
+        return false;
+    }
+
+    const QJsonObject package = document.object();
+    const QJsonObject meshJson = package["Mesh"].toObject();
+    if (!package["FFDKeys"].isArray() || !hasValidMeshDataObject(meshJson)) {
+        mUILogger.pushLog(UILog::tr("The clipboard mesh data is invalid."), UILogType_Warn);
+        return false;
+    }
+
+    CurrentGLContext context;
+    MeshKey::Data nextMeshData;
+    if (!nextMeshData.deserializeFromJson(meshJson)) {
+        mUILogger.pushLog(UILog::tr("The clipboard mesh data could not be loaded."), UILogType_Warn);
+        return false;
+    }
+
+    struct FFDEntry {
+        int frame;
+        FFDKey::Data data;
+    };
+    QVector<FFDEntry> ffdEntries;
+    const QJsonArray ffdKeys = package["FFDKeys"].toArray();
+    const int currentFrame = mProject.animator().currentFrame().get();
+    for (const QJsonValue& value : ffdKeys) {
+        int frameOffset = 0;
+        FFDEntry entry;
+        if (!readFFDData(value.toObject(), nextMeshData.vertexCount(), frameOffset, entry.data)) {
+            mUILogger.pushLog(UILog::tr("A dependent FFD key in the clipboard is invalid."), UILogType_Warn);
+            return false;
+        }
+        entry.frame = currentFrame + frameOffset;
+        if (entry.frame < 0 || mTarget->timeLine()->map(TimeKeyType_FFD).contains(entry.frame)) {
+            mUILogger.pushLog(UILog::tr("The paste would create an invalid or occupied FFD frame."), UILogType_Warn);
+            return false;
+        }
+        ffdEntries.push_back(entry);
+    }
+
+    TimeLine& line = *mTarget->timeLine();
+    MeshKey* targetMeshKey = static_cast<MeshKey*>(line.timeKey(TimeKeyType_Mesh, currentFrame));
+    const bool createMeshKey = !targetMeshKey;
+    if (targetMeshKey) {
+        MeshKey::Data targetData = targetMeshKey->data();
+        if (!hasSameMeshGeometry(targetData, nextMeshData)) {
+            mUILogger.pushLog(
+                UILog::tr("A different mesh key already exists at the current frame."), UILogType_Warn
+            );
+            return false;
+        }
+    }
+
+    if (createMeshKey) {
+        targetMeshKey = new MeshKey();
+        targetMeshKey->data() = nextMeshData;
+    }
+
+    cmnd::Stack& stack = mProject.commandStack();
+    cmnd::ScopedMacro macro(stack, CmndName::tr("Paste mesh and FFD data"));
+    auto notifier = new TimeLineUtil::Notifier(mProject);
+    notifier->event().setType(TimeLineEvent::Type_PushKey);
+    notifier->event().pushTarget(*mTarget.node, TimeKeyType_Mesh, currentFrame);
+    for (const FFDEntry& entry : ffdEntries) {
+        notifier->event().pushTarget(*mTarget.node, TimeKeyType_FFD, entry.frame);
+    }
+    macro.grabListener(notifier);
+
+    if (createMeshKey) {
+        stack.push(new cmnd::GrabNewObject<MeshKey>(targetMeshKey));
+        stack.push(line.createPusher(TimeKeyType_Mesh, currentFrame, targetMeshKey));
+    }
+    for (const FFDEntry& entry : ffdEntries) {
+        auto key = new FFDKey();
+        key->setFrame(entry.frame);
+        key->data() = entry.data;
+        stack.push(new cmnd::GrabNewObject<FFDKey>(key));
+        stack.push(line.createPusher(TimeKeyType_FFD, entry.frame, key));
+        stack.push(new cmnd::PushBackTree<TimeKey>(&targetMeshKey->children(), key));
+    }
+
+    mUILogger.pushLog(
+        UILog::tr("Mesh and %1 dependent FFD key(s) pasted.").arg(ffdEntries.size()), UILogType_Info
+    );
     return true;
 }
 

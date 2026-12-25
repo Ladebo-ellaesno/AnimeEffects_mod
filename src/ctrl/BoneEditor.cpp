@@ -217,6 +217,7 @@ bool BoneEditor::copyBoneAndPoseData() {
         bones.append(serializeBone(*bone));
         Bone2::ConstIterator itr(bone);
         while (itr.hasNext()) {
+            itr.next();
             ++boneCount;
         }
     }
@@ -238,6 +239,7 @@ bool BoneEditor::copyBoneAndPoseData() {
             serializePoseRotations(*topBone, rotations);
             Bone2::ConstIterator itr(topBone);
             while (itr.hasNext()) {
+                itr.next();
                 ++poseBoneCount;
             }
         }

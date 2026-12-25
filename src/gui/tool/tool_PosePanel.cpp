@@ -10,7 +10,8 @@ namespace gui {
 namespace tool {
 
     PosePanel::PosePanel(QWidget* aParent, GUIResources& aResources):
-        QGroupBox(aParent), mResources(aResources), mParam(), mTypeGroup(), mDIWeight(), mEIRadius(), mEIPressure() {
+        QGroupBox(aParent), mResources(aResources), mParam(), mTypeGroup(), mDIWeight(), mEIRadius(), mEIPressure(),
+        mCopyPose(), mPastePose() {
         this->setTitle(tr("Manipulate Bones"));
         createMode();
         updateTypeParam(mParam.mode);
@@ -59,6 +60,14 @@ namespace tool {
             this->mParam.eiPressure = (float)aValue / kScale;
             this->onParamUpdated(false);
         });
+
+        mCopyPose = new QPushButton(tr("Copy Pose"), this);
+        mCopyPose->setToolTip(tr("Copy the rotations from the pose key at the current frame."));
+        connect(mCopyPose, &QPushButton::clicked, this, [=]() { onCopyPoseRequested(); });
+
+        mPastePose = new QPushButton(tr("Paste Pose"), this);
+        mPastePose->setToolTip(tr("Apply copied rotations when the bone hierarchy matches."));
+        connect(mPastePose, &QPushButton::clicked, this, [=]() { onPastePoseRequested(); });
     }
 
     void PosePanel::updateTypeParam(ctrl::PoseEditMode aType) {
@@ -88,6 +97,11 @@ namespace tool {
             // pressure
             curPos.setY(mEIPressure->updateGeometry(curPos, itemWidth) + curPos.y() + 5);
         }
+
+        mCopyPose->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
+        curPos.setY(curPos.y() + 27);
+        mPastePose->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
+        curPos.setY(curPos.y() + 27);
 
         // myself
         this->setGeometry(aPos.x(), aPos.y(), aWidth, curPos.y());

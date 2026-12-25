@@ -1,7 +1,20 @@
+#include <cmath>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMimeData>
+#include <limits>
 #include "core/TimeKeyExpans.h"
 #include "core/ObjectNodeUtil.h"
 #include "ctrl/PoseEditor.h"
+#include "ctrl/CmndName.h"
+#include "ctrl/TimeLineUtil.h"
+#include "cmnd/ScopedMacro.h"
+#include "cmnd/BasicCommands.h"
 #include "ctrl/bone/bone_Renderer.h"
+#include "ctrl/pose/pose_RotateBones.h"
 #include "ctrl/pose/pose_TransBoneMode.h"
 #include "ctrl/pose/pose_DrawBoneMode.h"
 #include "ctrl/pose/pose_ErasePoseMode.h"
@@ -9,6 +22,75 @@
 using namespace core;
 
 namespace ctrl {
+namespace {
+const char* kPoseMimeType = "application/x-animeeffects-pose-rotations";
+
+QJsonObject serializeTopology(const Bone2& aBone) {
+    QJsonObject result;
+    QJsonArray children;
+    for (const Bone2* child : aBone.children()) {
+        children.append(serializeTopology(*child));
+    }
+    result["Children"] = children;
+    return result;
+}
+
+bool matchesTopology(const Bone2& aBone, const QJsonObject& aTopology) {
+    const QJsonArray children = aTopology["Children"].toArray();
+    if (!aTopology["Children"].isArray() || children.size() != aBone.children().size()) {
+        return false;
+    }
+    for (int i = 0; i < children.size(); ++i) {
+        if (!children[i].isObject() ||
+            !matchesTopology(*aBone.children().at(i), children[i].toObject())) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void appendRotations(const Bone2& aBone, QJsonArray& aRotations) {
+    aRotations.append(aBone.rotate());
+    for (const Bone2* child : aBone.children()) {
+        appendRotations(*child, aRotations);
+    }
+}
+
+void flattenRotations(const QJsonArray& aRotations, QVector<float>& aValues, bool& aValid) {
+    for (const QJsonValue& value : aRotations) {
+        if (!value.isDouble() || !std::isfinite(value.toDouble()) ||
+            std::abs(value.toDouble()) > std::numeric_limits<float>::max()) {
+            aValid = false;
+            return;
+        }
+        aValues.push_back(static_cast<float>(value.toDouble()));
+    }
+}
+
+void appendTopologies(const QList<Bone2*>& aRoots, QJsonArray& aTopologies) {
+    for (const Bone2* root : aRoots) {
+        aTopologies.append(serializeTopology(*root));
+    }
+}
+
+bool matchesTopologies(const QList<Bone2*>& aRoots, const QJsonArray& aTopologies) {
+    if (aRoots.size() != aTopologies.size()) {
+        return false;
+    }
+    for (int i = 0; i < aRoots.size(); ++i) {
+        if (!aTopologies[i].isObject() || !matchesTopology(*aRoots[i], aTopologies[i].toObject())) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void appendAllRotations(const QList<Bone2*>& aRoots, QJsonArray& aRotations) {
+    for (const Bone2* root : aRoots) {
+        appendRotations(*root, aRotations);
+    }
+}
+}
 
 PoseEditor::PoseEditor(Project& aProject, UILogger& aUILogger):
     mProject(aProject), mUILogger(aUILogger), mParam(), mTarget(), mKeyOwner(), mCurrent() {}
@@ -43,6 +125,84 @@ void PoseEditor::updateParam(const PoseParam& aParam) {
     if (mCurrent) {
         mCurrent->updateParam(mParam);
     }
+}
+
+bool PoseEditor::copyPose() {
+    if (!mTarget || !mTarget->timeLine()) {
+        mUILogger.pushLog(UILog::tr("Select a layer before copying a pose."), UILogType_Info);
+        return false;
+    }
+    const int frame = mProject.animator().currentFrame().get();
+    const TimeLine::MapType& poseMap = mTarget->timeLine()->map(TimeKeyType_Pose);
+    if (!poseMap.contains(frame)) {
+        mUILogger.pushLog(UILog::tr("There is no pose key at the current frame to copy."), UILogType_Info);
+        return false;
+    }
+    const auto* key = static_cast<const PoseKey*>(poseMap.value(frame));
+    QJsonObject package;
+    package["Version"] = 1;
+    QJsonArray topologies;
+    appendTopologies(key->data().topBones(), topologies);
+    package["Hierarchy"] = topologies;
+    QJsonArray rotations;
+    appendAllRotations(key->data().topBones(), rotations);
+    package["Rotations"] = rotations;
+
+    auto mimeData = new QMimeData();
+    mimeData->setData(kPoseMimeType, QJsonDocument(package).toJson());
+    QGuiApplication::clipboard()->setMimeData(mimeData);
+    mUILogger.pushLog(UILog::tr("Pose rotations copied."), UILogType_Info);
+    return true;
+}
+
+bool PoseEditor::pastePose() {
+    if (!mTarget || !mTarget->timeLine() || !mKeyOwner.key || !mKeyOwner.parent) {
+        mUILogger.pushLog(UILog::tr("Select a layer with bones before pasting a pose."), UILogType_Info);
+        return false;
+    }
+    const QMimeData* mimeData = QGuiApplication::clipboard()->mimeData();
+    if (!mimeData->hasFormat(kPoseMimeType)) {
+        mUILogger.pushLog(UILog::tr("The clipboard does not contain pose rotations."), UILogType_Info);
+        return false;
+    }
+    const QJsonDocument document = QJsonDocument::fromJson(mimeData->data(kPoseMimeType));
+    if (!document.isObject() || document.object()["Version"].toInt() != 1) {
+        mUILogger.pushLog(UILog::tr("The clipboard pose data is invalid."), UILogType_Warn);
+        return false;
+    }
+    const QJsonObject package = document.object();
+    if (!package["Hierarchy"].isArray() || package["Hierarchy"].toArray().isEmpty() ||
+        !matchesTopologies(mKeyOwner.key->data().topBones(), package["Hierarchy"].toArray())) {
+        mUILogger.pushLog(
+            UILog::tr("The pose cannot be applied because the bone hierarchy does not match."), UILogType_Warn
+        );
+        return false;
+    }
+
+    QVector<float> rotations;
+    bool validRotations = true;
+    flattenRotations(package["Rotations"].toArray(), rotations, validRotations);
+    QJsonArray expectedRotations;
+    appendAllRotations(mKeyOwner.key->data().topBones(), expectedRotations);
+    if (!validRotations || rotations.isEmpty() || rotations.size() != expectedRotations.size()) {
+        mUILogger.pushLog(UILog::tr("The clipboard pose rotations are invalid."), UILogType_Warn);
+        return false;
+    }
+
+    const int frame = mProject.animator().currentFrame().get();
+    cmnd::Stack& stack = mProject.commandStack();
+    const bool newKey = mKeyOwner.owns();
+    cmnd::ScopedMacro macro(stack, CmndName::tr("Paste pose"));
+    auto notifier = new TimeLineUtil::Notifier(mProject);
+    notifier->event().setType(newKey ? TimeLineEvent::Type_PushKey : TimeLineEvent::Type_ChangeKeyValue);
+    notifier->event().pushTarget(*mTarget.node, TimeKeyType_Pose, frame);
+    macro.grabListener(notifier);
+    if (newKey) {
+        mKeyOwner.pushOwnsKey(stack, *mTarget->timeLine(), frame);
+    }
+    stack.push(new pose::RotateAllBones(mKeyOwner.key->data().topBones(), rotations));
+    mUILogger.pushLog(UILog::tr("Pose rotations pasted."), UILogType_Info);
+    return true;
 }
 
 bool PoseEditor::updateCursor(const core::CameraInfo& aCamera, const core::AbstractCursor& aCursor) {

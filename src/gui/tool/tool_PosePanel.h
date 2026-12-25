@@ -23,6 +23,8 @@ namespace tool {
 
         // boost like signals
         util::Signaler<void(bool)> onParamUpdated;
+        util::Signaler<void()> onCopyPoseRequested;
+        util::Signaler<void()> onPastePoseRequested;
 
     private:
         void createMode();
@@ -34,6 +36,8 @@ namespace tool {
         QScopedPointer<SliderItem> mDIWeight;
         QScopedPointer<SliderItem> mEIRadius;
         QScopedPointer<SliderItem> mEIPressure;
+        QPushButton* mCopyPose;
+        QPushButton* mPastePose;
     };
 
 } // namespace tool

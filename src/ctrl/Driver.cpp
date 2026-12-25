@@ -342,16 +342,28 @@ bool Driver::pasteMeshAndFFDData() {
     return static_cast<MeshEditor*>(mEditor.data())->pasteMeshAndFFDData();
 }
 
-bool Driver::copyBoneAndPoseData() {
+bool Driver::copyBones() {
     if (mToolType != ToolType_Bone || !mEditor)
         return false;
-    return static_cast<BoneEditor*>(mEditor.data())->copyBoneAndPoseData();
+    return static_cast<BoneEditor*>(mEditor.data())->copyBones();
 }
 
-bool Driver::pasteBoneAndPoseData() {
+bool Driver::pasteBones() {
     if (mToolType != ToolType_Bone || !mEditor)
         return false;
-    return static_cast<BoneEditor*>(mEditor.data())->pasteBoneAndPoseData();
+    return static_cast<BoneEditor*>(mEditor.data())->pasteBones();
+}
+
+bool Driver::copyPose() {
+    if (mToolType != ToolType_Pose || !mEditor)
+        return false;
+    return static_cast<PoseEditor*>(mEditor.data())->copyPose();
+}
+
+bool Driver::pastePose() {
+    if (mToolType != ToolType_Pose || !mEditor)
+        return false;
+    return static_cast<PoseEditor*>(mEditor.data())->pastePose();
 }
 
 } // namespace ctrl

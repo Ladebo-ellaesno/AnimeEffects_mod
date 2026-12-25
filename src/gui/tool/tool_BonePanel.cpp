@@ -18,8 +18,8 @@ namespace tool {
         mPIPressure(),
         mEIRadius(),
         mEIPressure(),
-        mCopyBoneAndPoseData(),
-        mPasteBoneAndPoseData() {
+        mCopyBone(),
+        mPasteBone() {
         this->setTitle(tr("Bone Building"));
         createMode();
         updateTypeParam(mParam.mode);
@@ -84,16 +84,19 @@ namespace tool {
             this->onParamUpdated(false);
         });
 
-        mCopyBoneAndPoseData = new QPushButton(tr("Copy Bones + Poses"), this);
-        mCopyBoneAndPoseData->setToolTip(tr("Copy the current bone key and its dependent pose keys."));
-        connect(mCopyBoneAndPoseData, &QPushButton::clicked, this, [=]() { onCopyBoneAndPoseDataRequested(); });
+        mCopyBone = new QPushButton(tr("Copy Bones"), this);
+        mCopyBone->setToolTip(tr("Copy the current bone hierarchy and influence ranges."));
+        connect(mCopyBone, &QPushButton::clicked, this, [=]() { onCopyBonesRequested(); });
 
-        mPasteBoneAndPoseData = new QPushButton(tr("Paste Bones + Poses"), this);
-        mPasteBoneAndPoseData->setToolTip(tr("Paste bones and poses at the current frame."));
-        connect(mPasteBoneAndPoseData, &QPushButton::clicked, this, [=]() { onPasteBoneAndPoseDataRequested(); });
+        mPasteBone = new QPushButton(tr("Paste Bones"), this);
+        mPasteBone->setToolTip(tr("Paste the copied bone hierarchy into this layer."));
+        connect(mPasteBone, &QPushButton::clicked, this, [=]() { onPasteBonesRequested(); });
     }
 
     void BonePanel::updateTypeParam(ctrl::BoneEditMode aType) {
+        const bool isCreate = aType == ctrl::BoneEditMode_Create;
+        mCopyBone->setVisible(isCreate);
+        mPasteBone->setVisible(isCreate);
         if (aType == ctrl::BoneEditMode_PaintInfl) {
             mPIRadius->show();
             mPIPressure->show();
@@ -133,10 +136,12 @@ namespace tool {
             curPos.setY(mEIPressure->updateGeometry(curPos, itemWidth) + curPos.y() + 5);
         }
 
-        mCopyBoneAndPoseData->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
-        curPos.setY(curPos.y() + 27);
-        mPasteBoneAndPoseData->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
-        curPos.setY(curPos.y() + 27);
+        if (mParam.mode == ctrl::BoneEditMode_Create) {
+            mCopyBone->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
+            curPos.setY(curPos.y() + 27);
+            mPasteBone->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
+            curPos.setY(curPos.y() + 27);
+        }
 
         // myself
         this->setGeometry(aPos.x(), aPos.y(), aWidth, curPos.y());

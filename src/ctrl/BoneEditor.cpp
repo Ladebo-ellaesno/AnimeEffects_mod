@@ -33,10 +33,12 @@ namespace ctrl {
 namespace {
 const char* kBonesMimeType = "application/x-animeeffects-bones";
 
-QJsonObject serializeBone(const Bone2& aBone) {
+QJsonObject serializeBone(const Bone2& aBone, const QMatrix4x4& aToCanvas) {
     QJsonObject object;
-    object["WorldX"] = aBone.worldPos().x();
-    object["WorldY"] = aBone.worldPos().y();
+    const QVector3D canvasPosition = aToCanvas * QVector3D(aBone.worldPos());
+    object["CanvasX"] = canvasPosition.x();
+    object["CanvasY"] = canvasPosition.y();
+    object["Rotate"] = aBone.rotate();
     object["Range0X"] = aBone.range(0).x();
     object["Range0Y"] = aBone.range(0).y();
     object["Range1X"] = aBone.range(1).x();
@@ -45,7 +47,7 @@ QJsonObject serializeBone(const Bone2& aBone) {
 
     QJsonArray children;
     for (const Bone2* child : aBone.children()) {
-        children.append(serializeBone(*child));
+        children.append(serializeBone(*child, aToCanvas));
     }
     object["Children"] = children;
     return object;
@@ -88,41 +90,42 @@ bool hasValidShape(const QJsonObject& aShape) {
         aShape["CustomInfluence"].isBool() && hasValidPolygon(aShape, "LocalInfluencePolygon");
 }
 
-Bone2* deserializeBone(const QJsonObject& aObject, Bone2* aParent, int& aBoneCount, int aDepth = 0) {
-    if (aDepth > 128 || !hasNumber(aObject, "WorldX") || !hasNumber(aObject, "WorldY") ||
+bool deserializeBone(
+    const QJsonObject& aObject, Bone2& aBone, const QMatrix4x4& aFromCanvas, int aDepth = 0
+) {
+    if (aDepth > 128 || !hasNumber(aObject, "CanvasX") || !hasNumber(aObject, "CanvasY") ||
+        !hasNumber(aObject, "Rotate") ||
         !hasNumber(aObject, "Range0X") || !hasNumber(aObject, "Range0Y") ||
         !hasNumber(aObject, "Range1X") || !hasNumber(aObject, "Range1Y") ||
         !hasValidShape(aObject["Shape"].toObject()) ||
         !aObject["Children"].isArray()) {
-        return nullptr;
+        return false;
     }
 
-    auto bone = new Bone2();
-    bone->setWorldPos(QVector2D(aObject["WorldX"].toDouble(), aObject["WorldY"].toDouble()), aParent);
-    bone->setRange(0, QVector2D(aObject["Range0X"].toDouble(), aObject["Range0Y"].toDouble()));
-    bone->setRange(1, QVector2D(aObject["Range1X"].toDouble(), aObject["Range1Y"].toDouble()));
+    aBone.setRotate(aObject["Rotate"].toDouble());
+    const QVector3D targetPosition =
+        aFromCanvas * QVector3D(aObject["CanvasX"].toDouble(), aObject["CanvasY"].toDouble(), 0.0f);
+    aBone.setWorldPos(targetPosition.toVector2D(), aBone.parent());
+    aBone.setRange(0, QVector2D(aObject["Range0X"].toDouble(), aObject["Range0Y"].toDouble()));
+    aBone.setRange(1, QVector2D(aObject["Range1X"].toDouble(), aObject["Range1Y"].toDouble()));
     QJsonObject shapeJson;
     shapeJson["Shape"] = aObject["Shape"].toObject();
     BoneShape shape;
     shape.deserializeFromJson(shapeJson);
-    bone->setShape(shape);
-    bone->updateWorldTransform();
-    ++aBoneCount;
+    aBone.setShape(shape);
+    aBone.updateWorldTransform();
 
     for (const QJsonValue& value : aObject["Children"].toArray()) {
         if (!value.isObject()) {
-            delete bone;
-            return nullptr;
+            return false;
         }
-        Bone2* child = deserializeBone(value.toObject(), bone, aBoneCount, aDepth + 1);
-        if (!child) {
-            delete bone;
-            return nullptr;
+        auto child = new Bone2();
+        aBone.children().pushBack(child);
+        if (!deserializeBone(value.toObject(), *child, aFromCanvas, aDepth + 1)) {
+            return false;
         }
-        bone->children().pushBack(child);
     }
-    bone->updateWorldTransform();
-    return bone;
+    return true;
 }
 }
 
@@ -178,14 +181,10 @@ bool BoneEditor::copyBones() {
     }
 
     QJsonObject package;
-    package["Version"] = 2;
+    package["Version"] = 3;
     QJsonArray bones;
     for (const Bone2* bone : boneKey->data().topBones()) {
-        QJsonObject root = serializeBone(*bone);
-        const QVector3D canvasPosition = mTarget.mtx * QVector3D(bone->worldPos());
-        root["CanvasX"] = canvasPosition.x();
-        root["CanvasY"] = canvasPosition.y();
-        bones.append(root);
+        bones.append(serializeBone(*bone, mTarget.mtx));
     }
     if (bones.isEmpty()) {
         mUILogger.pushLog(UILog::tr("The active bone key has no bones to copy."), UILogType_Info);
@@ -212,7 +211,7 @@ bool BoneEditor::pasteBones() {
         return false;
     }
     const QJsonDocument document = QJsonDocument::fromJson(mimeData->data(kBonesMimeType));
-    if (!document.isObject() || document.object()["Version"].toInt() != 2) {
+    if (!document.isObject() || document.object()["Version"].toInt() != 3) {
         mUILogger.pushLog(UILog::tr("The clipboard bone data is invalid."), UILogType_Warn);
         return false;
     }
@@ -223,25 +222,20 @@ bool BoneEditor::pasteBones() {
         return false;
     }
 
-    int boneCount = 0;
     QVector<Bone2*> pastedRoots;
     for (const QJsonValue& value : package["Bones"].toArray()) {
-        if (!value.isObject() || !hasNumber(value.toObject(), "CanvasX") || !hasNumber(value.toObject(), "CanvasY")) {
+        if (!value.isObject()) {
             qDeleteAll(pastedRoots);
             mUILogger.pushLog(UILog::tr("The clipboard bone hierarchy is invalid."), UILogType_Warn);
             return false;
         }
-        const QJsonObject boneObject = value.toObject();
-        const QVector3D targetPosition =
-            mTarget.invMtx * QVector3D(boneObject["CanvasX"].toDouble(), boneObject["CanvasY"].toDouble(), 0.0f);
-        Bone2* bone = deserializeBone(boneObject, nullptr, boneCount);
-        if (!bone) {
+        auto bone = new Bone2();
+        if (!deserializeBone(value.toObject(), *bone, mTarget.invMtx)) {
+            delete bone;
             qDeleteAll(pastedRoots);
             mUILogger.pushLog(UILog::tr("The clipboard bone hierarchy is invalid."), UILogType_Warn);
             return false;
         }
-        bone->setWorldPos(targetPosition.toVector2D(), nullptr);
-        bone->updateWorldTransform();
         pastedRoots.push_back(bone);
     }
 

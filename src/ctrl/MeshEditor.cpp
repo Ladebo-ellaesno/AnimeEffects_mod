@@ -418,7 +418,9 @@ bool MeshEditor::pasteMeshAndFFDData() {
     }
 
     TimeLine& line = *mTarget->timeLine();
-    auto targetImageKey = static_cast<ImageKey*>(TimeKeyGatherer::findLastKey(line.map(TimeKeyType_Image), currentFrame));
+    auto targetImageKey = static_cast<ImageKey*>(
+        TimeKeyGatherer::findLastKey(line.map(TimeKeyType_Image), Frame(currentFrame))
+    );
     if (!targetImageKey) {
         targetImageKey = static_cast<ImageKey*>(line.defaultKey(TimeKeyType_Image));
     }

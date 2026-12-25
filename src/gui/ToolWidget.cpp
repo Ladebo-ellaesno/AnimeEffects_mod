@@ -39,6 +39,8 @@ ToolWidget::ToolWidget(
 
     mBonePanel = new tool::BonePanel(this, mResources);
     mBonePanel->onParamUpdated.connect(this, &ToolWidget::onParamUpdated);
+    mBonePanel->onCopyBoneAndPoseDataRequested.connect(this, &ToolWidget::onCopyBoneAndPoseDataRequested);
+    mBonePanel->onPasteBoneAndPoseDataRequested.connect(this, &ToolWidget::onPasteBoneAndPoseDataRequested);
     mBonePanel->hide();
 
     mPosePanel = new tool::PosePanel(this, mResources);
@@ -279,6 +281,18 @@ void ToolWidget::onCopyMeshAndFFDDataRequested() {
 void ToolWidget::onPasteMeshAndFFDDataRequested() {
     if (mDriver) {
         mDriver->pasteMeshAndFFDData();
+    }
+}
+
+void ToolWidget::onCopyBoneAndPoseDataRequested() {
+    if (mDriver) {
+        mDriver->copyBoneAndPoseData();
+    }
+}
+
+void ToolWidget::onPasteBoneAndPoseDataRequested() {
+    if (mDriver) {
+        mDriver->pasteBoneAndPoseData();
     }
 }
 

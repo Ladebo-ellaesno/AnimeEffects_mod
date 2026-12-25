@@ -17,7 +17,9 @@ namespace tool {
         mPIRadius(),
         mPIPressure(),
         mEIRadius(),
-        mEIPressure() {
+        mEIPressure(),
+        mCopyBoneAndPoseData(),
+        mPasteBoneAndPoseData() {
         this->setTitle(tr("Bone Building"));
         createMode();
         updateTypeParam(mParam.mode);
@@ -81,6 +83,14 @@ namespace tool {
             this->mParam.eiPressure = (float)aValue / kScale;
             this->onParamUpdated(false);
         });
+
+        mCopyBoneAndPoseData = new QPushButton(tr("Copy Bones + Poses"), this);
+        mCopyBoneAndPoseData->setToolTip(tr("Copy the current bone key and its dependent pose keys."));
+        connect(mCopyBoneAndPoseData, &QPushButton::clicked, this, [=]() { onCopyBoneAndPoseDataRequested(); });
+
+        mPasteBoneAndPoseData = new QPushButton(tr("Paste Bones + Poses"), this);
+        mPasteBoneAndPoseData->setToolTip(tr("Paste bones and poses at the current frame."));
+        connect(mPasteBoneAndPoseData, &QPushButton::clicked, this, [=]() { onPasteBoneAndPoseDataRequested(); });
     }
 
     void BonePanel::updateTypeParam(ctrl::BoneEditMode aType) {
@@ -122,6 +132,11 @@ namespace tool {
             // pressure
             curPos.setY(mEIPressure->updateGeometry(curPos, itemWidth) + curPos.y() + 5);
         }
+
+        mCopyBoneAndPoseData->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
+        curPos.setY(curPos.y() + 27);
+        mPasteBoneAndPoseData->setGeometry(curPos.x(), curPos.y(), itemWidth, 24);
+        curPos.setY(curPos.y() + 27);
 
         // myself
         this->setGeometry(aPos.x(), aPos.y(), aWidth, curPos.y());

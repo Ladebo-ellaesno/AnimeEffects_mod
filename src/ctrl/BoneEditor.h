@@ -24,6 +24,8 @@ public:
     virtual bool setTarget(core::ObjectNode* aTarget);
 
     void updateParam(const BoneParam& aParam);
+    bool copyBoneAndPoseData();
+    bool pasteBoneAndPoseData();
     virtual bool updateCursor(const core::CameraInfo& aCamera, const core::AbstractCursor& aCursor);
     virtual void updateEvent(EventType);
 

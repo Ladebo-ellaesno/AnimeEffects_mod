@@ -68,6 +68,8 @@ private:
     void onPasteMeshDataRequested();
     void onCopyMeshAndFFDDataRequested();
     void onPasteMeshAndFFDDataRequested();
+    void onCopyBoneAndPoseDataRequested();
+    void onPasteBoneAndPoseDataRequested();
 
     ViaPoint& mViaPoint;
     GUIResources& mResources;

@@ -51,6 +51,8 @@ public:
     bool pasteMeshData();
     bool copyMeshAndFFDData();
     bool pasteMeshAndFFDData();
+    bool copyBoneAndPoseData();
+    bool pasteBoneAndPoseData();
 
 private:
     void drawOutline(const core::RenderInfo& aRenderInfo, QPainter& aPainter);

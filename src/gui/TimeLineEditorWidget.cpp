@@ -84,7 +84,7 @@ TimeLineEditorWidget::TimeLineEditorWidget(ViaPoint& aViaPoint, QWidget* aParent
     mDraggingPreviousFlag(false),
     mPanningTimeline(false),
     mSpacePressed(false),
-    mLastPanY(0) {
+    mLastPanPos() {
     mTimeCursor.show();
 
     mEditor.reset(new ctrl::TimeLineEditor());
@@ -448,7 +448,7 @@ void TimeLineEditorWidget::drawOnionSkinMarkers(QPainter& aPainter) const {
 void TimeLineEditorWidget::mousePressEvent(QMouseEvent* aEvent) {
     if (aEvent->button() == Qt::LeftButton && mSpacePressed && !isInTimeRuler(aEvent->pos())) {
         mPanningTimeline = true;
-        mLastPanY = aEvent->pos().y();
+        mLastPanPos = aEvent->pos();
         aEvent->accept();
         return;
     }
@@ -475,11 +475,21 @@ void TimeLineEditorWidget::mousePressEvent(QMouseEvent* aEvent) {
 
 void TimeLineEditorWidget::mouseMoveEvent(QMouseEvent* aEvent) {
     if (mPanningTimeline && (aEvent->buttons() & Qt::LeftButton)) {
-        const int delta = mLastPanY - aEvent->pos().y();
-        if (delta != 0) {
-            onVerticalPanRequested(delta);
-            mLastPanY = aEvent->pos().y();
+        static const int kPanDeadZone = 3;
+        const QPoint pos = aEvent->pos();
+        QPoint delta;
+        const int deltaX = mLastPanPos.x() - pos.x();
+        const int deltaY = mLastPanPos.y() - pos.y();
+        if (qAbs(deltaX) >= kPanDeadZone) {
+            delta.setX(deltaX);
+            mLastPanPos.setX(pos.x());
         }
+        if (qAbs(deltaY) >= kPanDeadZone) {
+            delta.setY(deltaY);
+            mLastPanPos.setY(pos.y());
+        }
+        if (!delta.isNull())
+            onPanRequested(delta);
         aEvent->accept();
         return;
     }

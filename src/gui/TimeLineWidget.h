@@ -75,7 +75,7 @@ private:
     void updateCamera();
     void updateCursor(const core::AbstractCursor& aCursor);
     void zoomAt(int aDelta, int aCursorX);
-    void panVertically(int aDelta);
+    void panTimeline(const QPoint& aDelta);
     void onPlayBackUpdated();
     void onThemeUpdated(theme::Theme&);
     int navigationStartFrame() const;

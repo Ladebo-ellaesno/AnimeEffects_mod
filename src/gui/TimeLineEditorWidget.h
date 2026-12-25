@@ -67,7 +67,7 @@ public:
     util::Signaler<void(const OnionSkinSettings&)> onOnionSkinSettingsChanged;
     util::Signaler<void(const TimeLineBoundarySettings&)> onTimeLineBoundarySettingsChanged;
     util::Signaler<void()> onOnionSkinSetupRequested;
-    util::Signaler<void(int)> onVerticalPanRequested;
+    util::Signaler<void(const QPoint&)> onPanRequested;
     void updateWheel(QWheelEvent* aEvent);
     void updateZoom(int aDelta, bool aInvertScaling = false);
     void updateProjectAttribute();
@@ -163,7 +163,7 @@ private:
     bool mDraggingPreviousFlag;
     bool mPanningTimeline;
     bool mSpacePressed;
-    int mLastPanY;
+    QPoint mLastPanPos;
 };
 
 } // namespace gui

@@ -291,6 +291,7 @@ ObjectTreeWidget::ObjectTreeWidget(ViaPoint& aViaPoint, GUIResources& aResources
     this->setHeaderHidden(true);
     this->setAnimated(true);
     this->setUniformRowHeights(false);
+    this->setEditTriggers(QAbstractItemView::NoEditTriggers);
     this->setDragDropMode(DragDropMode::InternalMove);
     this->setDefaultDropAction(Qt::TargetMoveAction);
     // this->setAlternatingRowColors(true);
@@ -307,6 +308,7 @@ ObjectTreeWidget::ObjectTreeWidget(ViaPoint& aViaPoint, GUIResources& aResources
     this->connect(this, &QWidget::customContextMenuRequested, this, &ObjectTreeWidget::onContextMenuRequested);
     this->connect(this, &QTreeWidget::itemChanged, this, &ObjectTreeWidget::onItemChanged);
     this->connect(this, &QTreeWidget::itemClicked, this, &ObjectTreeWidget::onItemClicked);
+    this->connect(this, &QTreeWidget::itemDoubleClicked, this, &ObjectTreeWidget::onItemDoubleClicked);
     this->connect(this, &QTreeWidget::itemCollapsed, this, &ObjectTreeWidget::onItemCollapsed);
     this->connect(this, &QTreeWidget::itemExpanded, this, &ObjectTreeWidget::onItemExpanded);
     this->connect(this, &QTreeWidget::itemSelectionChanged, this, &ObjectTreeWidget::onItemSelectionChanged);
@@ -355,6 +357,7 @@ void ObjectTreeWidget::setProject(core::Project* aProject) {
             for (int i = 0; i < treeCount; ++i) {
                 trees->push_back(this->takeTopLevelItem(0));
             }
+
             // save
             auto hook = static_cast<ProjectHook*>(mProject->hook());
             hook->grabObjectTrees(trees.take());
@@ -389,6 +392,8 @@ void ObjectTreeWidget::setProject(core::Project* aProject) {
     }
     notifyViewUpdated();
 }
+
+void ObjectTreeWidget::setScrollValue(int aValue) { verticalScrollBar()->setValue(aValue); }
 
 core::ObjectNode* ObjectTreeWidget::findSelectingRepresentNode() {
     QList<QTreeWidgetItem*> items = selectedItems();
@@ -633,7 +638,7 @@ obj::Item* ObjectTreeWidget::createFolderItem(core::ObjectNode& aNode) {
     item->setSizeHint(kItemColumn, QSize(kItemSize, itemHeight(aNode)));
     // item->setBackgroundColor(kItemColumn, QColor(235, 235, 235, 255));
     item->setIcon(kItemColumn, mGUIResources.icon("folder"));
-    item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+    item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
     item->setCheckState(kItemColumn, aNode.isVisible() ? Qt::Checked : Qt::Unchecked);
     return item;
 }
@@ -643,7 +648,7 @@ obj::Item* ObjectTreeWidget::createFileItem(core::ObjectNode& aNode) {
     item->setSizeHint(kItemColumn, QSize(kItemSize, itemHeight(aNode)));
     item->setIcon(kItemColumn, mGUIResources.icon("filew"));
     item->setFlags(item->flags() & ~Qt::ItemIsDropEnabled);
-    item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+    item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
     item->setCheckState(kItemColumn, aNode.isVisible() ? Qt::Checked : Qt::Unchecked);
     return item;
 }
@@ -785,6 +790,16 @@ void ObjectTreeWidget::onItemClicked(QTreeWidgetItem* aItem, int aColumn) {
             onVisibilityUpdated();
         }
     }
+}
+
+void ObjectTreeWidget::onItemDoubleClicked(QTreeWidgetItem* aItem, int aColumn) {
+    obj::Item* objItem = obj::Item::cast(aItem);
+    if (aColumn != kItemColumn || !objItem || objItem->isTopNode())
+        return;
+
+    mActionItem = aItem;
+    openPersistentEditor(aItem, kItemColumn);
+    editItem(aItem, kItemColumn);
 }
 
 void ObjectTreeWidget::onItemCollapsed(QTreeWidgetItem* aItem) {
@@ -1067,7 +1082,8 @@ void ObjectTreeWidget::onSlimActionTriggered(bool) {
 
 void ObjectTreeWidget::onRenameActionTriggered(bool) {
     if (mActionItem) {
-        if (obj::Item::cast(mActionItem)) {
+        obj::Item* item = obj::Item::cast(mActionItem);
+        if (item && !item->isTopNode()) {
             this->openPersistentEditor(mActionItem, kItemColumn);
             this->editItem(mActionItem, kItemColumn);
         }

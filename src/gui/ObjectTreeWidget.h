@@ -34,6 +34,7 @@ public:
     void selectNode(core::ObjectNode* aNode);
     void importLayers();
     void exportSelectedLayers();
+    void setScrollValue(int aValue);
 
 public:
     // signals
@@ -79,6 +80,7 @@ private:
     void onTimeLineModified(core::TimeLineEvent&, bool);
     void onItemChanged(QTreeWidgetItem* aItem, int aColumn);
     void onItemClicked(QTreeWidgetItem* aItem, int aColumn);
+    void onItemDoubleClicked(QTreeWidgetItem* aItem, int aColumn);
     void onItemCollapsed(QTreeWidgetItem* aItem);
     void onItemExpanded(QTreeWidgetItem* aItem);
     void onItemSelectionChanged();

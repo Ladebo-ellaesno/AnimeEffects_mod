@@ -46,6 +46,8 @@ MainWindow::MainWindow(ctrl::System& aSystem, GUIResources& aResources, LocalePa
     mLayersManagerWidget(),
     mDockLayersManagerWidget(),
     mTool(),
+    mDockToolWidget(nullptr),
+    mDefaultDockState(),
     mResourceDialog(),
     mUndoRedoDialog(),
     mCurrent(),
@@ -138,6 +140,7 @@ MainWindow::MainWindow(ctrl::System& aSystem, GUIResources& aResources, LocalePa
     // create targeting widget
     {
         auto* dockWidget = new QDockWidget(this);
+        dockWidget->setObjectName(QStringLiteral("AnimationDock"));
         dockWidget->setWindowTitle(tr("Animation Dock"));
         dockWidget->setFeatures(QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetMovable);
         dockWidget->setAllowedAreas(Qt::AllDockWidgetAreas);
@@ -151,6 +154,7 @@ MainWindow::MainWindow(ctrl::System& aSystem, GUIResources& aResources, LocalePa
     // create property widget
     {
         auto* dockWidget = new QDockWidget(this);
+        dockWidget->setObjectName(QStringLiteral("PropertyDock"));
         dockWidget->setWindowTitle(tr("Property Dock"));
         dockWidget->setFeatures(QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetMovable);
         dockWidget->setAllowedAreas(Qt::AllDockWidgetAreas);
@@ -207,11 +211,13 @@ MainWindow::MainWindow(ctrl::System& aSystem, GUIResources& aResources, LocalePa
         connect(dockWidget, &QDockWidget::visibilityChanged, [this](bool aVisible) {
             mMainMenuBar->setShowLayersManagerWindow(aVisible);
         });
+        mDockPropertyWidget->raise();
     }
 
     // create tool widget
     {
         auto* dockWidget = new QDockWidget(this);
+        dockWidget->setObjectName(QStringLiteral("ToolDock"));
         dockWidget->setWindowTitle(tr("Tool Dock"));
         dockWidget->setFeatures(QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetMovable);
         dockWidget->setAllowedAreas(Qt::AllDockWidgetAreas);
@@ -223,6 +229,7 @@ MainWindow::MainWindow(ctrl::System& aSystem, GUIResources& aResources, LocalePa
         dockWidget->setWidget(mTool);
         new DockInteractionLock(*dockWidget);
     }
+    mDefaultDockState = saveState();
 
     // create resource dialog
     {
@@ -294,6 +301,7 @@ MainWindow::MainWindow(ctrl::System& aSystem, GUIResources& aResources, LocalePa
 
         objTree.onTreeViewUpdated.connect(&timeLine, &TimeLineWidget::onTreeViewUpdated);
         objTree.onScrollUpdated.connect(&timeLine, &TimeLineWidget::onScrollUpdated);
+        timeLine.onVerticalScrollChanged.connect(&objTree, &ObjectTreeWidget::setScrollValue);
 
         timeLine.onFrameUpdated.connect(&driver, &DriverHolder::onFrameUpdated);
         timeLine.onFrameUpdated.connect(&prop, &PropertyWidget::onFrameUpdated);
@@ -723,6 +731,12 @@ void MainWindow::onUndoTriggered() {
 void MainWindow::onUndoRedoWindowToggled(bool aChecked) { mUndoRedoDialog->setVisible(aChecked); }
 
 void MainWindow::onLayersManagerWindowToggled(bool aChecked) { mDockLayersManagerWidget->setVisible(aChecked); }
+
+void MainWindow::onResetDocksPosition() {
+    restoreState(mDefaultDockState);
+    mDockPropertyWidget->raise();
+    mMainMenuBar->setShowLayersManagerWindow(!mDockLayersManagerWidget->isHidden());
+}
 
 void MainWindow::onOnionSkinToggled(bool aChecked) {
     mMainViewSetting.onionSkin.enabled = aChecked;

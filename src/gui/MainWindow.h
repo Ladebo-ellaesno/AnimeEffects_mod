@@ -2,6 +2,7 @@
 #define GUI_MAINWINDOW_H
 
 #include <QMainWindow>
+#include <QByteArray>
 #include <QKeyEvent>
 #include <QFileInfo>
 #include <QScopedPointer>
@@ -74,6 +75,7 @@ public:
     void onUndoTriggered();
     void onUndoRedoWindowToggled(bool aChecked);
     void onLayersManagerWindowToggled(bool aChecked);
+    void onResetDocksPosition();
     void onOnionSkinToggled(bool aChecked);
     void onOnionSkinSettingsChanged(const OnionSkinSettings& aSettings);
     void onLoopToggle();
@@ -121,6 +123,7 @@ private:
     QDockWidget* mDockLayersManagerWidget;
     ToolWidget* mTool;
     QDockWidget* mDockToolWidget;
+    QByteArray mDefaultDockState;
     ResourceDialog* mResourceDialog;
     UndoRedoDialog* mUndoRedoDialog;
     QScopedPointer<DriverHolder> mDriverHolder;

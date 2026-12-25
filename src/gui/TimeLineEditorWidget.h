@@ -13,6 +13,7 @@
 #include "KeyCommandMap.h"
 
 class QPainter;
+class QKeyEvent;
 
 namespace gui {
 
@@ -66,6 +67,7 @@ public:
     util::Signaler<void(const OnionSkinSettings&)> onOnionSkinSettingsChanged;
     util::Signaler<void(const TimeLineBoundarySettings&)> onTimeLineBoundarySettingsChanged;
     util::Signaler<void()> onOnionSkinSetupRequested;
+    util::Signaler<void(int)> onVerticalPanRequested;
     void updateWheel(QWheelEvent* aEvent);
     void updateZoom(int aDelta, bool aInvertScaling = false);
     void updateProjectAttribute();
@@ -75,6 +77,8 @@ public:
 
     core::Frame currentFrame() const;
     int maxFrame() const;
+    int zoomValue() const;
+    void setZoomValue(int aValue);
 
     QColor headerContentColor() const;
     void setHeaderContentColor(const QColor& headerContentColor);
@@ -113,6 +117,10 @@ private:
     virtual void mousePressEvent(QMouseEvent* aEvent);
     virtual void mouseMoveEvent(QMouseEvent* aEvent);
     virtual void mouseReleaseEvent(QMouseEvent* aEvent);
+    virtual void enterEvent(QEvent* aEvent);
+    virtual void focusOutEvent(QFocusEvent* aEvent);
+    virtual void keyPressEvent(QKeyEvent* aEvent);
+    virtual void keyReleaseEvent(QKeyEvent* aEvent);
     void onTimeLineModified(core::TimeLineEvent& aEvent, bool aUndo);
     void onTreeRestructured(core::ObjectTreeEvent& aEvent, bool aUndo);
     void onProjectAttributeModified(core::ProjectEvent& aEvent, bool aUndo);
@@ -153,6 +161,9 @@ private:
     TimeLineBoundarySettings mTimeLineBoundarySettings;
     bool mDraggingFixedFlag;
     bool mDraggingPreviousFlag;
+    bool mPanningTimeline;
+    bool mSpacePressed;
+    int mLastPanY;
 };
 
 } // namespace gui

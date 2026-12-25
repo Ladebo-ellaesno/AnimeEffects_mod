@@ -31,6 +31,7 @@ TimeLineWidget::TimeLineWidget(
         mBoundarySettings = aSettings;
     });
     mInner->onOnionSkinSetupRequested.connect([this]() { onOnionSkinSetupRequested(); });
+    mInner->onVerticalPanRequested.connect(this, &TimeLineWidget::panVertically);
     mInner->setTimeLineBoundarySettings(mBoundarySettings);
 
     this->setWidget(mInner);
@@ -132,9 +133,12 @@ void TimeLineWidget::stepFrame(bool aForward) {
     setFrame(frame);
 }
 
-void TimeLineWidget::zoom(bool aZoomIn) {
-    const int cursorX = viewport()->width() / 2;
-    zoomAt(aZoomIn ? -120 : 120, cursorX);
+int TimeLineWidget::zoomValue() const { return mInner->zoomValue(); }
+
+void TimeLineWidget::setZoomValue(int aValue) {
+    const int zoomDelta = zoomValue() - aValue;
+    if (zoomDelta != 0)
+        zoomAt(zoomDelta * 120, viewport()->width() / 2);
 }
 
 void TimeLineWidget::zoomAt(int aDelta, int aCursorX) {
@@ -150,6 +154,15 @@ void TimeLineWidget::zoomAt(int aDelta, int aCursorX) {
     const int maxScroll = std::max(0, newWidth - viewport()->width());
     horizontalScrollBar()->setValue(qBound(0, newContentX - aCursorX, maxScroll));
     updateCamera();
+    onZoomChanged(mInner->zoomValue());
+}
+
+void TimeLineWidget::panVertically(int aDelta) {
+    QScrollBar* scrollBar = verticalScrollBar();
+    scrollBar->setValue(scrollBar->value() + aDelta);
+    mVerticalScrollValue = scrollBar->value();
+    updateCamera();
+    onVerticalScrollChanged(mVerticalScrollValue);
 }
 
 int TimeLineWidget::getFps() const { return mProject ? mProject->attribute().fps() : 60; }
@@ -296,6 +309,7 @@ void TimeLineWidget::wheelEvent(QWheelEvent* aEvent) {
     QPoint viewTrans = viewportTransform();
     const QPoint cursor = aEvent->position().toPoint();
     mInner->updateWheel(aEvent);
+    onZoomChanged(mInner->zoomValue());
     const QRect rectNext = mInner->rect();
     viewTrans.setX(cursor.x() * rectNext.width() / mInner->parentWidget()->size().width() * -1);
     setScrollBarValue(viewTrans);

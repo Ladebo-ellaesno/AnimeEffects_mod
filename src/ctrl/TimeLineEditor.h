@@ -26,6 +26,7 @@ namespace ctrl {
 class TimeLineEditor {
 public:
     enum UpdateFlag { UpdateFlag_ModFrame = 1, UpdateFlag_ModView = 2, UpdateFlag_TERM };
+    enum { kTimeRulerHeight = 29 };
     typedef unsigned int UpdateFlags;
 
     TimeLineEditor();
@@ -47,6 +48,8 @@ public:
     int maxFrame() const { return mTimeMax; }
     int frameToPixel(int aFrame) const;
     int pixelToFrame(int aPixel) const;
+    int zoomValue() const;
+    void setZoomValue(int aValue);
     QSize modelSpaceSize() const;
     QPoint currentTimeCursorPos() const;
     bool checkContactWithKeyFocus(core::TimeLineEvent& aEvent, const QPoint& aPos);

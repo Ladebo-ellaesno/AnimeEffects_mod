@@ -39,7 +39,8 @@ public:
     core::Frame currentFrame() const;
     int maxFrame() const;
     void stepFrame(bool aForward);
-    void zoom(bool aZoomIn);
+    int zoomValue() const;
+    void setZoomValue(int aValue);
 
     util::Signaler<void()> onCursorUpdated;
     util::Signaler<void()> onFrameUpdated;
@@ -47,6 +48,8 @@ public:
     util::Signaler<void(bool)> onPlayBackStateChanged;
     util::Signaler<void(const OnionSkinSettings&)> onOnionSkinSettingsChanged;
     util::Signaler<void()> onOnionSkinSetupRequested;
+    util::Signaler<void(int)> onZoomChanged;
+    util::Signaler<void(int)> onVerticalScrollChanged;
 
 
 public:
@@ -72,6 +75,7 @@ private:
     void updateCamera();
     void updateCursor(const core::AbstractCursor& aCursor);
     void zoomAt(int aDelta, int aCursorX);
+    void panVertically(int aDelta);
     void onPlayBackUpdated();
     void onThemeUpdated(theme::Theme&);
     int navigationStartFrame() const;

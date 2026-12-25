@@ -3,12 +3,119 @@
 #include <QSignalBlocker>
 #include <QTextStream>
 #include <functional>
+#include <QContextMenuEvent>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QWheelEvent>
+#include <QLineEdit>
+#include <QEvent>
+#include "ctrl/time/time_Scaler.h"
 #include "XC.h"
 
 namespace {
 int kButtonSize = 28;
 const int kButtonSpacing = 2;
 const int kButtonMargin = 2;
+
+class ZoomSpinBox: public QSpinBox {
+public:
+    explicit ZoomSpinBox(QWidget* aParent): QSpinBox(aParent), mWheelRemainder(0), mDragRemainder(0), mLastY(0) {
+        lineEdit()->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject* aWatched, QEvent* aEvent) override {
+        if (aWatched != lineEdit())
+            return QSpinBox::eventFilter(aWatched, aEvent);
+
+        if (aEvent->type() == QEvent::Wheel) {
+            wheelEvent(static_cast<QWheelEvent*>(aEvent));
+            return true;
+        }
+        if (aEvent->type() == QEvent::MouseButtonPress) {
+            auto* mouseEvent = static_cast<QMouseEvent*>(aEvent);
+            if (mouseEvent->button() == Qt::LeftButton) {
+                mLastY = mouseEvent->pos().y();
+                mDragRemainder = 0;
+            } else if (mouseEvent->button() == Qt::RightButton) {
+                showZoomMenu(mouseEvent->globalPos());
+                return true;
+            }
+        } else if (aEvent->type() == QEvent::MouseMove) {
+            auto* mouseEvent = static_cast<QMouseEvent*>(aEvent);
+            if (mouseEvent->buttons() & Qt::LeftButton) {
+                mDragRemainder += mLastY - mouseEvent->pos().y();
+                mLastY = mouseEvent->pos().y();
+                const int steps = mDragRemainder / 4;
+                if (steps != 0) {
+                    mDragRemainder -= steps * 4;
+                    setValue(value() + steps);
+                }
+                return true;
+            }
+        } else if (aEvent->type() == QEvent::ContextMenu) {
+            showZoomMenu(static_cast<QContextMenuEvent*>(aEvent)->globalPos());
+            return true;
+        }
+        return QSpinBox::eventFilter(aWatched, aEvent);
+    }
+
+    void wheelEvent(QWheelEvent* aEvent) override {
+        const QPoint delta = aEvent->angleDelta();
+        const int angle = delta.y() != 0 ? delta.y() : delta.x();
+        mWheelRemainder += angle;
+        const int steps = mWheelRemainder / 120;
+        if (steps != 0) {
+            mWheelRemainder -= steps * 120;
+            setValue(value() + steps);
+        }
+        aEvent->accept();
+    }
+
+    void mousePressEvent(QMouseEvent* aEvent) override {
+        if (aEvent->button() == Qt::LeftButton) {
+            mLastY = aEvent->pos().y();
+            mDragRemainder = 0;
+        }
+        QSpinBox::mousePressEvent(aEvent);
+    }
+
+    void mouseMoveEvent(QMouseEvent* aEvent) override {
+        if (aEvent->buttons() & Qt::LeftButton) {
+            mDragRemainder += mLastY - aEvent->pos().y();
+            mLastY = aEvent->pos().y();
+            const int steps = mDragRemainder / 4;
+            if (steps != 0) {
+                mDragRemainder -= steps * 4;
+                setValue(value() + steps);
+            }
+            aEvent->accept();
+            return;
+        }
+        QSpinBox::mouseMoveEvent(aEvent);
+    }
+
+    void contextMenuEvent(QContextMenuEvent* aEvent) override {
+        showZoomMenu(aEvent->globalPos());
+    }
+
+private:
+    void showZoomMenu(const QPoint& aGlobalPos) {
+        QMenu menu(this);
+        QAction* zoomMin = menu.addAction(tr("Zoom Min"));
+        QAction* zoomMax = menu.addAction(tr("Zoom Max"));
+        QAction* restore = menu.addAction(tr("Restore"));
+        QAction* selected = menu.exec(aGlobalPos);
+        if (selected == zoomMin || selected == restore)
+            setValue(minimum());
+        else if (selected == zoomMax)
+            setValue(maximum());
+    }
+
+    int mWheelRemainder;
+    int mDragRemainder;
+    int mLastY;
+};
 } // namespace
 
 namespace gui {
@@ -17,8 +124,7 @@ PlayBackWidget::PlayBackWidget(GUIResources& aResources, QWidget* aParent):
     QWidget(aParent),
     mGUIResources(aResources),
     mButtons(),
-    mZoomOutButton(),
-    mZoomInButton(),
+    mZoomSpinBox(),
     mOnionSkinButton(),
     mOnionSkinSetupButton() {
     if (mGUIResources.getTheme().contains("high_dpi")) {
@@ -30,14 +136,25 @@ PlayBackWidget::PlayBackWidget(GUIResources& aResources, QWidget* aParent):
     this->setMinimumWidth(buttonBarWidth);
     this->setMinimumHeight(buttonBarHeight);
 
-    mButtons.push_back(createButton("rewind", false, 0, 0, tr("Return to initial frame")));
-    mButtons.push_back(createButton("stepback", false, 1, 0, tr("One frame back")));
-    mButtons.push_back(createButton("play", true, 2, 0, tr("Play")));
-    mButtons.push_back(createButton("step", false, 1, 1, tr("One frame forward")));
-    mButtons.push_back(createButton("fast", false, 0, 1, tr("Advance to final frame")));
-    mButtons.push_back(createButton("loop", true, 2, 1, tr("Loop")));
-    mZoomInButton = createZoomButton("+", 3, 0, tr("Zoom in timeline"));
-    mZoomOutButton = createZoomButton("-", 3, 1, tr("Zoom out timeline"));
+    mZoomSpinBox = new ZoomSpinBox(this);
+    mZoomSpinBox->setObjectName("TimelineZoom");
+    mZoomSpinBox->setRange(ctrl::time::Scaler::minimumZoomValue(), ctrl::time::Scaler::maximumZoomValue());
+    mZoomSpinBox->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    mZoomSpinBox->setSuffix(" px");
+    mZoomSpinBox->setAlignment(Qt::AlignCenter);
+    mZoomSpinBox->setToolTip(tr("Timeline zoom (pixels per frame). Use the wheel or drag vertically."));
+    mZoomSpinBox->setGeometry(
+        kButtonMargin, kButtonMargin, 2 * kButtonSize + kButtonSpacing, kButtonSize
+    );
+    connect(mZoomSpinBox, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged), this,
+            [this](int aValue) { onZoomValueChanged(aValue); });
+
+    mButtons.push_back(createButton("rewind", false, 1, 0, tr("Return to initial frame")));
+    mButtons.push_back(createButton("stepback", false, 2, 0, tr("One frame back")));
+    mButtons.push_back(createButton("play", true, 3, 0, tr("Play")));
+    mButtons.push_back(createButton("step", false, 2, 1, tr("One frame forward")));
+    mButtons.push_back(createButton("fast", false, 1, 1, tr("Advance to final frame")));
+    mButtons.push_back(createButton("loop", true, 3, 1, tr("Loop")));
     mOnionSkinButton = createButton("animation", true, 4, 0, tr("Toggle onionskin"));
     mOnionSkinSetupButton = new QPushButton(this);
     mOnionSkinSetupButton->setObjectName("OnionSetup");
@@ -77,8 +194,6 @@ void PlayBackWidget::setPushDelegate(const PushDelegate& aDelegate) {
     this->connect(mButtons.at(1), &QPushButton::pressed, [=]() { owner->mPushDelegate(PushType_StepBack); });
     this->connect(mButtons.at(3), &QPushButton::pressed, [=]() { owner->mPushDelegate(PushType_Step); });
     this->connect(mButtons.at(4), &QPushButton::pressed, [=]() { owner->mPushDelegate(PushType_Fast); });
-    this->connect(mZoomOutButton, &QPushButton::pressed, [=]() { owner->mPushDelegate(PushType_ZoomOut); });
-    this->connect(mZoomInButton, &QPushButton::pressed, [=]() { owner->mPushDelegate(PushType_ZoomIn); });
 }
 
 bool PlayBackWidget::isLoopChecked() {
@@ -127,6 +242,11 @@ void PlayBackWidget::setOnionSkinEnabled(bool aEnabled) {
     mOnionSkinButton->setChecked(aEnabled);
 }
 
+void PlayBackWidget::setZoomValue(int aValue) {
+    const QSignalBlocker blocker(mZoomSpinBox);
+    mZoomSpinBox->setValue(aValue);
+}
+
 QPushButton*
 PlayBackWidget::createButton(
     const QString& aName, bool aIsCheckable, int aRow, int aColumn, const QString& aToolTip
@@ -139,19 +259,6 @@ PlayBackWidget::createButton(
     button->setCheckable(aIsCheckable);
     button->setToolTip(aToolTip);
     button->setFocusPolicy(Qt::NoFocus);
-    const int x = kButtonMargin + aColumn * (kButtonSize + kButtonSpacing);
-    const int y = kButtonMargin + aRow * (kButtonSize + kButtonSpacing);
-    button->setGeometry(x, y, kButtonSize, kButtonSize);
-    return button;
-}
-
-QPushButton* PlayBackWidget::createZoomButton(const QString& aText, int aRow, int aColumn, const QString& aToolTip) {
-    QPushButton* button = new QPushButton(aText, this);
-    XC_PTR_ASSERT(button);
-    button->setObjectName(aText == "-" ? "zoomOut" : "zoomIn");
-    button->setToolTip(aToolTip);
-    button->setFocusPolicy(Qt::NoFocus);
-    button->setFixedSize(kButtonSize, kButtonSize);
     const int x = kButtonMargin + aColumn * (kButtonSize + kButtonSpacing);
     const int y = kButtonMargin + aRow * (kButtonSize + kButtonSpacing);
     button->setGeometry(x, y, kButtonSize, kButtonSize);

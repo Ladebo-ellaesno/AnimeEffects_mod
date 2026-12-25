@@ -18,6 +18,9 @@ TargetWidget::TargetWidget(ViaPoint& aViaPoint, GUIResources& aResources, QWidge
 
     mTimeLine->onFrameUpdated.connect(mInfoLabel, &TimeLineInfoWidget::onUpdate);
     mTimeLine->onTimeFormatChanged.connect(mInfoLabel, &TimeLineInfoWidget::onUpdate);
+    mPlayBack->onZoomValueChanged.connect(mTimeLine, &TimeLineWidget::setZoomValue);
+    mTimeLine->onZoomChanged.connect(mPlayBack, &PlayBackWidget::setZoomValue);
+    mPlayBack->setZoomValue(mTimeLine->zoomValue());
 
     mHorizontalSplitter->addWidget(mObjTree);
     mHorizontalSplitter->addWidget(mTimeLine);
@@ -66,11 +69,7 @@ void TargetWidget::onPlayBackButtonPushed(PlayBackWidget::PushType aType) {
     if (!mProject)
         return;
 
-    if (aType == PlayBackWidget::PushType_ZoomOut) {
-        mTimeLine->zoom(false);
-    } else if (aType == PlayBackWidget::PushType_ZoomIn) {
-        mTimeLine->zoom(true);
-    } else if (aType == PlayBackWidget::PushType_Play) {
+    if (aType == PlayBackWidget::PushType_Play) {
         mTimeLine->setPlayBackActivity(true);
     } else if (aType == PlayBackWidget::PushType_Pause) {
         mTimeLine->setPlayBackActivity(false);

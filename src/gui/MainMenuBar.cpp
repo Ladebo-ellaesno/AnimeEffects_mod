@@ -301,6 +301,10 @@ MainMenuBar::MainMenuBar(MainWindow& aMainWindow, ViaPoint& aViaPoint, GUIResour
         windowMenu->addAction(undoRedo);
         windowMenu->addAction(layersManager);
         windowMenu->addSeparator();
+        auto resetDocks = new QAction(tr("Reset Docks Position"), this);
+        connect(resetDocks, &QAction::triggered, mainWindow, &MainWindow::onResetDocksPosition);
+        windowMenu->addAction(resetDocks);
+        windowMenu->addSeparator();
 
         auto onionSkin = new QAction(tr("Onionskin"), this);
         onionSkin->setCheckable(true);

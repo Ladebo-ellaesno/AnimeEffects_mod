@@ -24,7 +24,6 @@ static const int kTimeLineFpsA = 60;
 static const int kTimeLineFpsB = 30;
 static const int kTimeLineFpsC = 10;
 static const int kTimeLineMargin = 14;
-static const int kHeaderHeight = 22;
 static const int kDefaultMaxFrame = 600;
 
 } // namespace
@@ -152,7 +151,7 @@ TimeLineEditor::UpdateFlags TimeLineEditor::updateCursor(const AbstractCursor& a
             if ((aCursor.screenPos() - handlePos).length() < mTimeCurrent.handleRange()) {
                 mState = State_MoveCurrent;
                 flags |= UpdateFlag_ModView;
-            } else if (aCursor.screenPos().y() < kHeaderHeight) {
+            } else if (aCursor.screenPos().y() < kTimeRulerHeight) {
                 mTimeCurrent.setHandlePos(mTimeScale, aCursor.worldPos().toPoint());
                 mState = State_MoveCurrent;
                 flags |= UpdateFlag_ModView;
@@ -744,8 +743,12 @@ int TimeLineEditor::frameToPixel(int aFrame) const { return kTimeLineMargin + mT
 
 int TimeLineEditor::pixelToFrame(int aPixel) const { return mTimeScale.frame(aPixel - kTimeLineMargin); }
 
+int TimeLineEditor::zoomValue() const { return mTimeScale.zoomValue(); }
+
+void TimeLineEditor::setZoomValue(int aValue) { mTimeScale.setZoomValue(aValue); }
+
 QSize TimeLineEditor::modelSpaceSize() const {
-    int height = kHeaderHeight;
+    int height = kTimeRulerHeight;
 
     if (!mRows.empty()) {
         height += mRows.back().rect.bottom() - mRows.front().rect.top();
@@ -777,7 +780,7 @@ void TimeLineEditor::render(
     renderer.setTimeScale(mTimeScale);
 
     renderer.renderLines(mRows, camRect, cullRect);
-    renderer.renderHeader(kHeaderHeight, kTimeLineFpsA);
+    renderer.renderHeader(kTimeRulerHeight, kTimeLineFpsA);
     // renderer.renderHandle(mTimeCurrent.handlePos(), mTimeCurrent.handleRange());
 
     if (mShowSelectionRange) {

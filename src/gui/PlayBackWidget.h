@@ -5,6 +5,7 @@
 #include <functional>
 #include <QWidget>
 #include <QPushButton>
+#include <QSpinBox>
 #include "gui/GUIResources.h"
 #include "util/Signaler.h"
 
@@ -21,9 +22,7 @@ public:
         PushType_Rewind,
         PushType_Loop,
         PushType_NoLoop,
-        PushType_Fast,
-        PushType_ZoomOut,
-        PushType_ZoomIn
+        PushType_Fast
     };
     typedef std::function<void(PushType)> PushDelegate;
 
@@ -36,18 +35,18 @@ public:
     int constantWidth() const;
     void pushPauseButton();
     void setOnionSkinEnabled(bool aEnabled);
+    void setZoomValue(int aValue);
 
     util::Signaler<void(bool)> onOnionSkinToggled;
     util::Signaler<void()> onOnionSkinSetupRequested;
+    util::Signaler<void(int)> onZoomValueChanged;
 
 private:
     QPushButton*
     createButton(const QString& aName, bool aIsCheckable, int aRow, int aColumn, const QString& aToolTip);
-    QPushButton* createZoomButton(const QString& aText, int aRow, int aColumn, const QString& aToolTip);
     GUIResources& mGUIResources;
     std::vector<QPushButton*> mButtons;
-    QPushButton* mZoomOutButton;
-    QPushButton* mZoomInButton;
+    QSpinBox* mZoomSpinBox;
     QPushButton* mOnionSkinButton;
     QPushButton* mOnionSkinSetupButton;
     PushDelegate mPushDelegate;

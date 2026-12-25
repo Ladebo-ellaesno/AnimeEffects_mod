@@ -1,6 +1,8 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QActionGroup>
+#include <QKeyEvent>
+#include <QFocusEvent>
 #include "core/TimeKeyExpans.h"
 #include "gui/TimeLineEditorWidget.h"
 #include "gui/MouseSetting.h"
@@ -79,10 +81,14 @@ TimeLineEditorWidget::TimeLineEditorWidget(ViaPoint& aViaPoint, QWidget* aParent
     mOnionSkinSettings(),
     mTimeLineBoundarySettings(),
     mDraggingFixedFlag(false),
-    mDraggingPreviousFlag(false) {
+    mDraggingPreviousFlag(false),
+    mPanningTimeline(false),
+    mSpacePressed(false),
+    mLastPanY(0) {
     mTimeCursor.show();
 
     mEditor.reset(new ctrl::TimeLineEditor());
+    this->setFocusPolicy(Qt::StrongFocus);
     this->setMouseTracking(true);
     this->setContextMenuPolicy(Qt::CustomContextMenu);
 
@@ -227,6 +233,13 @@ void TimeLineEditorWidget::setTimeLineBoundarySettings(const TimeLineBoundarySet
 core::Frame TimeLineEditorWidget::currentFrame() const { return mEditor->currentFrame(); }
 
 int TimeLineEditorWidget::maxFrame() const { return mEditor->maxFrame(); }
+
+int TimeLineEditorWidget::zoomValue() const { return mEditor->zoomValue(); }
+
+void TimeLineEditorWidget::setZoomValue(int aValue) {
+    mEditor->setZoomValue(aValue);
+    updateSize();
+}
 
 void TimeLineEditorWidget::updateTimeCursorPos() {
     if (mCamera) {
@@ -433,6 +446,13 @@ void TimeLineEditorWidget::drawOnionSkinMarkers(QPainter& aPainter) const {
 }
 
 void TimeLineEditorWidget::mousePressEvent(QMouseEvent* aEvent) {
+    if (aEvent->button() == Qt::LeftButton && mSpacePressed && !isInTimeRuler(aEvent->pos())) {
+        mPanningTimeline = true;
+        mLastPanY = aEvent->pos().y();
+        aEvent->accept();
+        return;
+    }
+
     if (aEvent->button() == Qt::LeftButton && (aEvent->modifiers() & Qt::AltModifier) &&
         mOnionSkinSettings.enabled && mOnionSkinSettings.mode == OnionSkinMode::Fixed &&
         isInTimeRuler(aEvent->pos())) {
@@ -454,6 +474,15 @@ void TimeLineEditorWidget::mousePressEvent(QMouseEvent* aEvent) {
 }
 
 void TimeLineEditorWidget::mouseMoveEvent(QMouseEvent* aEvent) {
+    if (mPanningTimeline && (aEvent->buttons() & Qt::LeftButton)) {
+        const int delta = mLastPanY - aEvent->pos().y();
+        if (delta != 0) {
+            onVerticalPanRequested(delta);
+            mLastPanY = aEvent->pos().y();
+        }
+        aEvent->accept();
+        return;
+    }
     if (mDraggingFixedFlag && (aEvent->buttons() & Qt::LeftButton) && (aEvent->modifiers() & Qt::AltModifier)) {
         setOnionSkinFlag(mDraggingPreviousFlag, mEditor->pixelToFrame(aEvent->pos().x()));
         aEvent->accept();
@@ -463,12 +492,46 @@ void TimeLineEditorWidget::mouseMoveEvent(QMouseEvent* aEvent) {
 }
 
 void TimeLineEditorWidget::mouseReleaseEvent(QMouseEvent* aEvent) {
+    if (mPanningTimeline && aEvent->button() == Qt::LeftButton) {
+        mPanningTimeline = false;
+        aEvent->accept();
+        return;
+    }
     if (mDraggingFixedFlag && aEvent->button() == Qt::LeftButton) {
         mDraggingFixedFlag = false;
         aEvent->accept();
         return;
     }
     QWidget::mouseReleaseEvent(aEvent);
+}
+
+void TimeLineEditorWidget::enterEvent(QEvent* aEvent) {
+    setFocus(Qt::MouseFocusReason);
+    QWidget::enterEvent(aEvent);
+}
+
+void TimeLineEditorWidget::focusOutEvent(QFocusEvent* aEvent) {
+    mSpacePressed = false;
+    mPanningTimeline = false;
+    QWidget::focusOutEvent(aEvent);
+}
+
+void TimeLineEditorWidget::keyPressEvent(QKeyEvent* aEvent) {
+    if (aEvent->key() == Qt::Key_Space) {
+        mSpacePressed = true;
+        aEvent->accept();
+        return;
+    }
+    QWidget::keyPressEvent(aEvent);
+}
+
+void TimeLineEditorWidget::keyReleaseEvent(QKeyEvent* aEvent) {
+    if (aEvent->key() == Qt::Key_Space) {
+        mSpacePressed = false;
+        aEvent->accept();
+        return;
+    }
+    QWidget::keyReleaseEvent(aEvent);
 }
 
 void TimeLineEditorWidget::setOnionSkinFlag(bool aPrevious, int aFrame) {
@@ -527,7 +590,7 @@ int TimeLineEditorWidget::timeRulerTop() const {
 
 bool TimeLineEditorWidget::isInTimeRuler(const QPoint& aPos) const {
     const int top = timeRulerTop();
-    return aPos.y() >= top && aPos.y() < top + 22;
+    return aPos.y() >= top && aPos.y() < top + ctrl::TimeLineEditor::kTimeRulerHeight;
 }
 
 void TimeLineEditorWidget::onTimeLineModified(core::TimeLineEvent&, bool) {

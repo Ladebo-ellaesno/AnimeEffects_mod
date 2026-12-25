@@ -2,7 +2,7 @@
 
 namespace {
 static const int kWheelValue = 120;
-static const int kMinScaleRaw = 15 * kWheelValue;
+static const int kMinScaleRaw = 0;
 static const int kMaxScaleRaw = 30 * kWheelValue;
 } // namespace
 
@@ -20,6 +20,17 @@ namespace time {
         mWheel = std::max(kMinScaleRaw, std::min(kMaxScaleRaw, mWheel - aWheelDelta));
         mIndex = mWheel / kWheelValue;
     }
+
+    void Scaler::setZoomValue(int aValue) {
+        mIndex = std::max(0, std::min(30, aValue - 1));
+        mWheel = mIndex * kWheelValue;
+    }
+
+    int Scaler::zoomValue() const { return mIndex + 1; }
+
+    int Scaler::minimumZoomValue() { return 1; }
+
+    int Scaler::maximumZoomValue() { return 31; }
 
     int Scaler::pixelWidth(int aFrame) const {
         const int frame = std::max(0, std::min(mMaxFrame, aFrame));

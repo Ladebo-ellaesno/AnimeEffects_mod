@@ -19,6 +19,10 @@ namespace time {
         void setMaxFrame(int aMaxFrame);
         void setFrameList(const std::array<int, 3>& aFrameList);
         void update(int aWheelDelta);
+        void setZoomValue(int aValue);
+        int zoomValue() const;
+        static int minimumZoomValue();
+        static int maximumZoomValue();
         int pixelWidth(int aFrame) const;
         int maxPixelWidth() const;
         int frame(int aPixelWidth) const;

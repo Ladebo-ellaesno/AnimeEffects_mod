@@ -37,12 +37,12 @@ QJsonObject serializeTopology(const Bone2& aBone) {
 
 bool matchesTopology(const Bone2& aBone, const QJsonObject& aTopology) {
     const QJsonArray children = aTopology["Children"].toArray();
-    if (!aTopology["Children"].isArray() || children.size() != aBone.children().size()) {
+    if (!aTopology["Children"].isArray() || children.size() != static_cast<int>(aBone.children().size())) {
         return false;
     }
     for (int i = 0; i < children.size(); ++i) {
         if (!children[i].isObject() ||
-            !matchesTopology(*aBone.children().at(i), children[i].toObject())) {
+            !matchesTopology(**aBone.children().at(i), children[i].toObject())) {
             return false;
         }
     }

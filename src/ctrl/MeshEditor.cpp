@@ -9,7 +9,6 @@
 #include "ctrl/TimeLineUtil.h"
 #include "core/FFDKey.h"
 #include "core/ImageKey.h"
-#include "core/TimeKeyBlender.h"
 #include "core/TimeKeyExpans.h"
 #include "core/TimeKeyGatherer.h"
 #include "core/ObjectNodeUtil.h"
@@ -284,8 +283,11 @@ bool MeshEditor::copyMeshAndFFDData() {
 
     TimeLine& line = *mTarget->timeLine();
     const TimeInfo time = mProject.currentTimeInfo();
-    ImageKey* imageKey = TimeKeyBlender::getImageKey(*mTarget.node, time);
-    MeshKey* meshKey = TimeKeyBlender::getMeshKey(*mTarget.node, time);
+    auto imageKey = static_cast<ImageKey*>(TimeKeyGatherer::findLastKey(line.map(TimeKeyType_Image), time.frame));
+    if (!imageKey) {
+        imageKey = static_cast<ImageKey*>(line.defaultKey(TimeKeyType_Image));
+    }
+    auto meshKey = static_cast<MeshKey*>(TimeKeyGatherer::findLastKey(line.map(TimeKeyType_Mesh), time.frame));
     TimeKey* sourceKey = nullptr;
     LayerMesh* sourceMesh = nullptr;
     if (imageKey && (!meshKey || imageKey->frame() > meshKey->frame())) {

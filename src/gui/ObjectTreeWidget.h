@@ -128,7 +128,11 @@ private:
     QAction* mDeleteAction;
     bool mSpacePressed;
     bool mPanningTimeline;
-    int mLastPanX;
+    int mPanLastX;
+    int mPanStartY;
+    int mPanStartSliderTop;
+    int mPanStartScrollValue;
+    int mPanSliderTravel;
 };
 
 } // namespace gui

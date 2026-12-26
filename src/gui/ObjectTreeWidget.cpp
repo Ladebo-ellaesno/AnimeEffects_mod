@@ -2,6 +2,7 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QDragMoveEvent>
+#include <QStyleOptionSlider>
 #include <QModelIndexList>
 #include <QSignalBlocker>
 #include <QTreeWidgetItemIterator>
@@ -289,7 +290,11 @@ ObjectTreeWidget::ObjectTreeWidget(ViaPoint& aViaPoint, GUIResources& aResources
     mDeleteAction(),
     mSpacePressed(false),
     mPanningTimeline(false),
-    mLastPanX(0) {
+    mPanLastX(0),
+    mPanStartY(0),
+    mPanStartSliderTop(0),
+    mPanStartScrollValue(0),
+    mPanSliderTravel(0) {
     this->setObjectName("objectTree");
     this->setFocusPolicy(Qt::StrongFocus);
     this->viewport()->installEventFilter(this);
@@ -1581,7 +1586,30 @@ void ObjectTreeWidget::keyReleaseEvent(QKeyEvent* aEvent) {
 void ObjectTreeWidget::mousePressEvent(QMouseEvent* aEvent) {
     if (aEvent->button() == Qt::LeftButton && mSpacePressed) {
         mPanningTimeline = true;
-        mLastPanX = aEvent->pos().x();
+        mPanLastX = aEvent->pos().x();
+        mPanStartY = aEvent->pos().y();
+
+        QScrollBar* scrollBar = verticalScrollBar();
+        QStyleOptionSlider option;
+        option.initFrom(scrollBar);
+        option.orientation = Qt::Vertical;
+        option.minimum = scrollBar->minimum();
+        option.maximum = scrollBar->maximum();
+        option.sliderPosition = scrollBar->sliderPosition();
+        option.sliderValue = scrollBar->value();
+        option.singleStep = scrollBar->singleStep();
+        option.pageStep = scrollBar->pageStep();
+        option.subControls = QStyle::SC_All;
+        option.upsideDown = (!scrollBar->invertedAppearance()) != scrollBar->invertedControls();
+        const QRect slider = scrollBar->style()->subControlRect(
+            QStyle::CC_ScrollBar, &option, QStyle::SC_ScrollBarSlider, scrollBar
+        );
+        const QRect groove = scrollBar->style()->subControlRect(
+            QStyle::CC_ScrollBar, &option, QStyle::SC_ScrollBarGroove, scrollBar
+        );
+        mPanStartSliderTop = slider.top();
+        mPanStartScrollValue = scrollBar->value();
+        mPanSliderTravel = groove.height() - slider.height();
         aEvent->accept();
         return;
     }
@@ -1590,12 +1618,39 @@ void ObjectTreeWidget::mousePressEvent(QMouseEvent* aEvent) {
 
 void ObjectTreeWidget::mouseMoveEvent(QMouseEvent* aEvent) {
     if (mPanningTimeline && (aEvent->buttons() & Qt::LeftButton)) {
-        static const int kPanDeadZone = 4;
-        const int delta = mLastPanX - aEvent->pos().x();
-        if (qAbs(delta) >= kPanDeadZone) {
-            mLastPanX = aEvent->pos().x();
-            onHorizontalPanRequested(delta);
+        const int x = aEvent->pos().x();
+        const int horizontalDelta = mPanLastX - x;
+        if (horizontalDelta != 0) {
+            onHorizontalPanRequested(horizontalDelta);
+            mPanLastX = x;
         }
+
+        QScrollBar* scrollBar = verticalScrollBar();
+        QStyleOptionSlider option;
+        option.initFrom(scrollBar);
+        option.orientation = Qt::Vertical;
+        option.minimum = scrollBar->minimum();
+        option.maximum = scrollBar->maximum();
+        option.sliderPosition = scrollBar->sliderPosition();
+        option.sliderValue = scrollBar->value();
+        option.singleStep = scrollBar->singleStep();
+        option.pageStep = scrollBar->pageStep();
+        option.subControls = QStyle::SC_All;
+        const QRect groove = scrollBar->style()->subControlRect(
+            QStyle::CC_ScrollBar, &option, QStyle::SC_ScrollBarGroove, scrollBar
+        );
+        if (mPanSliderTravel > 0 && scrollBar->maximum() > scrollBar->minimum()) {
+            const int requestedTop = mPanStartSliderTop + aEvent->pos().y() - mPanStartY;
+            const int sliderTop = qBound(groove.top(), requestedTop, groove.top() + mPanSliderTravel);
+            const int sliderOffset = sliderTop - mPanStartSliderTop;
+            const qreal valueDelta = static_cast<qreal>(sliderOffset) *
+                (scrollBar->maximum() - scrollBar->minimum()) / mPanSliderTravel;
+            const int value = qBound(
+                scrollBar->minimum(), mPanStartScrollValue + qRound(valueDelta), scrollBar->maximum()
+            );
+            scrollBar->setSliderPosition(value);
+        }
+
         aEvent->accept();
         return;
     }

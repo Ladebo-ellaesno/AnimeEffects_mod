@@ -10,7 +10,10 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFocusEvent>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QSet>
 #include <QStyle>
@@ -283,9 +286,13 @@ ObjectTreeWidget::ObjectTreeWidget(ViaPoint& aViaPoint, GUIResources& aResources
     mFolderAction(),
     mImportPSDSequenceAction(),
     mExportCurrentFrameAction(),
-    mDeleteAction() {
+    mDeleteAction(),
+    mSpacePressed(false),
+    mPanningTimeline(false),
+    mLastPanX(0) {
     this->setObjectName("objectTree");
-    this->setFocusPolicy(Qt::NoFocus);
+    this->setFocusPolicy(Qt::StrongFocus);
+    this->viewport()->installEventFilter(this);
     this->setContextMenuPolicy(Qt::CustomContextMenu);
     this->setSelectionMode(QAbstractItemView::ExtendedSelection);
     this->setHeaderHidden(true);
@@ -392,8 +399,6 @@ void ObjectTreeWidget::setProject(core::Project* aProject) {
     }
     notifyViewUpdated();
 }
-
-void ObjectTreeWidget::setScrollValue(int aValue) { verticalScrollBar()->setValue(aValue); }
 
 core::ObjectNode* ObjectTreeWidget::findSelectingRepresentNode() {
     QList<QTreeWidgetItem*> items = selectedItems();
@@ -1536,6 +1541,74 @@ void ObjectTreeWidget::rowsInserted(const QModelIndex& aParent, int aStart, int 
 void ObjectTreeWidget::scrollContentsBy(int aDx, int aDy) {
     QTreeWidget::scrollContentsBy(aDx, aDy);
     onScrollUpdated(scrollHeight());
+}
+
+void ObjectTreeWidget::enterEvent(QEvent* aEvent) {
+    setFocus(Qt::MouseFocusReason);
+    QTreeWidget::enterEvent(aEvent);
+}
+
+bool ObjectTreeWidget::eventFilter(QObject* aWatched, QEvent* aEvent) {
+    if (aWatched == viewport() && aEvent->type() == QEvent::Enter)
+        setFocus(Qt::MouseFocusReason);
+    return QTreeWidget::eventFilter(aWatched, aEvent);
+}
+
+void ObjectTreeWidget::focusOutEvent(QFocusEvent* aEvent) {
+    mSpacePressed = false;
+    mPanningTimeline = false;
+    QTreeWidget::focusOutEvent(aEvent);
+}
+
+void ObjectTreeWidget::keyPressEvent(QKeyEvent* aEvent) {
+    if (aEvent->key() == Qt::Key_Space) {
+        mSpacePressed = true;
+        aEvent->accept();
+        return;
+    }
+    QTreeWidget::keyPressEvent(aEvent);
+}
+
+void ObjectTreeWidget::keyReleaseEvent(QKeyEvent* aEvent) {
+    if (aEvent->key() == Qt::Key_Space) {
+        mSpacePressed = false;
+        aEvent->accept();
+        return;
+    }
+    QTreeWidget::keyReleaseEvent(aEvent);
+}
+
+void ObjectTreeWidget::mousePressEvent(QMouseEvent* aEvent) {
+    if (aEvent->button() == Qt::LeftButton && mSpacePressed) {
+        mPanningTimeline = true;
+        mLastPanX = aEvent->pos().x();
+        aEvent->accept();
+        return;
+    }
+    QTreeWidget::mousePressEvent(aEvent);
+}
+
+void ObjectTreeWidget::mouseMoveEvent(QMouseEvent* aEvent) {
+    if (mPanningTimeline && (aEvent->buttons() & Qt::LeftButton)) {
+        static const int kPanDeadZone = 4;
+        const int delta = mLastPanX - aEvent->pos().x();
+        if (qAbs(delta) >= kPanDeadZone) {
+            mLastPanX = aEvent->pos().x();
+            onHorizontalPanRequested(delta);
+        }
+        aEvent->accept();
+        return;
+    }
+    QTreeWidget::mouseMoveEvent(aEvent);
+}
+
+void ObjectTreeWidget::mouseReleaseEvent(QMouseEvent* aEvent) {
+    if (mPanningTimeline && aEvent->button() == Qt::LeftButton) {
+        mPanningTimeline = false;
+        aEvent->accept();
+        return;
+    }
+    QTreeWidget::mouseReleaseEvent(aEvent);
 }
 
 void ObjectTreeWidget::resizeEvent(QResizeEvent* aEvent) {

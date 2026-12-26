@@ -1,8 +1,6 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QActionGroup>
-#include <QKeyEvent>
-#include <QFocusEvent>
 #include "core/TimeKeyExpans.h"
 #include "gui/TimeLineEditorWidget.h"
 #include "gui/MouseSetting.h"
@@ -81,14 +79,10 @@ TimeLineEditorWidget::TimeLineEditorWidget(ViaPoint& aViaPoint, QWidget* aParent
     mOnionSkinSettings(),
     mTimeLineBoundarySettings(),
     mDraggingFixedFlag(false),
-    mDraggingPreviousFlag(false),
-    mPanningTimeline(false),
-    mSpacePressed(false),
-    mLastPanPos() {
+    mDraggingPreviousFlag(false) {
     mTimeCursor.show();
 
     mEditor.reset(new ctrl::TimeLineEditor());
-    this->setFocusPolicy(Qt::StrongFocus);
     this->setMouseTracking(true);
     this->setContextMenuPolicy(Qt::CustomContextMenu);
 
@@ -446,13 +440,6 @@ void TimeLineEditorWidget::drawOnionSkinMarkers(QPainter& aPainter) const {
 }
 
 void TimeLineEditorWidget::mousePressEvent(QMouseEvent* aEvent) {
-    if (aEvent->button() == Qt::LeftButton && mSpacePressed && !isInTimeRuler(aEvent->pos())) {
-        mPanningTimeline = true;
-        mLastPanPos = aEvent->pos();
-        aEvent->accept();
-        return;
-    }
-
     if (aEvent->button() == Qt::LeftButton && (aEvent->modifiers() & Qt::AltModifier) &&
         mOnionSkinSettings.enabled && mOnionSkinSettings.mode == OnionSkinMode::Fixed &&
         isInTimeRuler(aEvent->pos())) {
@@ -474,25 +461,6 @@ void TimeLineEditorWidget::mousePressEvent(QMouseEvent* aEvent) {
 }
 
 void TimeLineEditorWidget::mouseMoveEvent(QMouseEvent* aEvent) {
-    if (mPanningTimeline && (aEvent->buttons() & Qt::LeftButton)) {
-        static const int kPanDeadZone = 3;
-        const QPoint pos = aEvent->pos();
-        QPoint delta;
-        const int deltaX = mLastPanPos.x() - pos.x();
-        const int deltaY = mLastPanPos.y() - pos.y();
-        if (qAbs(deltaX) >= kPanDeadZone) {
-            delta.setX(deltaX);
-            mLastPanPos.setX(pos.x());
-        }
-        if (qAbs(deltaY) >= kPanDeadZone) {
-            delta.setY(deltaY);
-            mLastPanPos.setY(pos.y());
-        }
-        if (!delta.isNull())
-            onPanRequested(delta);
-        aEvent->accept();
-        return;
-    }
     if (mDraggingFixedFlag && (aEvent->buttons() & Qt::LeftButton) && (aEvent->modifiers() & Qt::AltModifier)) {
         setOnionSkinFlag(mDraggingPreviousFlag, mEditor->pixelToFrame(aEvent->pos().x()));
         aEvent->accept();
@@ -502,46 +470,12 @@ void TimeLineEditorWidget::mouseMoveEvent(QMouseEvent* aEvent) {
 }
 
 void TimeLineEditorWidget::mouseReleaseEvent(QMouseEvent* aEvent) {
-    if (mPanningTimeline && aEvent->button() == Qt::LeftButton) {
-        mPanningTimeline = false;
-        aEvent->accept();
-        return;
-    }
     if (mDraggingFixedFlag && aEvent->button() == Qt::LeftButton) {
         mDraggingFixedFlag = false;
         aEvent->accept();
         return;
     }
     QWidget::mouseReleaseEvent(aEvent);
-}
-
-void TimeLineEditorWidget::enterEvent(QEvent* aEvent) {
-    setFocus(Qt::MouseFocusReason);
-    QWidget::enterEvent(aEvent);
-}
-
-void TimeLineEditorWidget::focusOutEvent(QFocusEvent* aEvent) {
-    mSpacePressed = false;
-    mPanningTimeline = false;
-    QWidget::focusOutEvent(aEvent);
-}
-
-void TimeLineEditorWidget::keyPressEvent(QKeyEvent* aEvent) {
-    if (aEvent->key() == Qt::Key_Space) {
-        mSpacePressed = true;
-        aEvent->accept();
-        return;
-    }
-    QWidget::keyPressEvent(aEvent);
-}
-
-void TimeLineEditorWidget::keyReleaseEvent(QKeyEvent* aEvent) {
-    if (aEvent->key() == Qt::Key_Space) {
-        mSpacePressed = false;
-        aEvent->accept();
-        return;
-    }
-    QWidget::keyReleaseEvent(aEvent);
 }
 
 void TimeLineEditorWidget::setOnionSkinFlag(bool aPrevious, int aFrame) {

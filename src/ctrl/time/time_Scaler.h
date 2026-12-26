@@ -22,6 +22,7 @@ namespace time {
         void setZoomValue(int aValue);
         int zoomValue() const;
         static int minimumZoomValue();
+        static int defaultZoomValue();
         static int maximumZoomValue();
         int pixelWidth(int aFrame) const;
         int maxPixelWidth() const;

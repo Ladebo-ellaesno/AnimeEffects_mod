@@ -67,7 +67,6 @@ public:
     util::Signaler<void(const OnionSkinSettings&)> onOnionSkinSettingsChanged;
     util::Signaler<void(const TimeLineBoundarySettings&)> onTimeLineBoundarySettingsChanged;
     util::Signaler<void()> onOnionSkinSetupRequested;
-    util::Signaler<void(const QPoint&)> onPanRequested;
     void updateWheel(QWheelEvent* aEvent);
     void updateZoom(int aDelta, bool aInvertScaling = false);
     void updateProjectAttribute();
@@ -117,10 +116,6 @@ private:
     virtual void mousePressEvent(QMouseEvent* aEvent);
     virtual void mouseMoveEvent(QMouseEvent* aEvent);
     virtual void mouseReleaseEvent(QMouseEvent* aEvent);
-    virtual void enterEvent(QEvent* aEvent);
-    virtual void focusOutEvent(QFocusEvent* aEvent);
-    virtual void keyPressEvent(QKeyEvent* aEvent);
-    virtual void keyReleaseEvent(QKeyEvent* aEvent);
     void onTimeLineModified(core::TimeLineEvent& aEvent, bool aUndo);
     void onTreeRestructured(core::ObjectTreeEvent& aEvent, bool aUndo);
     void onProjectAttributeModified(core::ProjectEvent& aEvent, bool aUndo);
@@ -161,9 +156,6 @@ private:
     TimeLineBoundarySettings mTimeLineBoundarySettings;
     bool mDraggingFixedFlag;
     bool mDraggingPreviousFlag;
-    bool mPanningTimeline;
-    bool mSpacePressed;
-    QPoint mLastPanPos;
 };
 
 } // namespace gui

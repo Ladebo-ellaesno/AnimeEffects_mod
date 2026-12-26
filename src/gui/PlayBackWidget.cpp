@@ -24,6 +24,18 @@ public:
     }
 
 protected:
+    QString textFromValue(int aValue) const override {
+        return QString::number(qRound(aValue * 100.0 / ctrl::time::Scaler::defaultZoomValue())) + "%";
+    }
+
+    int valueFromText(const QString& aText) const override {
+        QString text = aText;
+        text.remove('%');
+        bool ok = false;
+        const int percent = text.toInt(&ok);
+        return ok ? qRound(percent * ctrl::time::Scaler::defaultZoomValue() / 100.0) : minimum();
+    }
+
     bool eventFilter(QObject* aWatched, QEvent* aEvent) override {
         if (aWatched != lineEdit())
             return QSpinBox::eventFilter(aWatched, aEvent);
@@ -106,8 +118,10 @@ private:
         QAction* zoomMax = menu.addAction(tr("Zoom Max"));
         QAction* restore = menu.addAction(tr("Restore"));
         QAction* selected = menu.exec(aGlobalPos);
-        if (selected == zoomMin || selected == restore)
+        if (selected == zoomMin)
             setValue(minimum());
+        else if (selected == restore)
+            setValue(ctrl::time::Scaler::defaultZoomValue());
         else if (selected == zoomMax)
             setValue(maximum());
     }
@@ -140,9 +154,9 @@ PlayBackWidget::PlayBackWidget(GUIResources& aResources, QWidget* aParent):
     mZoomSpinBox->setObjectName("TimelineZoom");
     mZoomSpinBox->setRange(ctrl::time::Scaler::minimumZoomValue(), ctrl::time::Scaler::maximumZoomValue());
     mZoomSpinBox->setButtonSymbols(QAbstractSpinBox::NoButtons);
-    mZoomSpinBox->setSuffix(" px");
+    mZoomSpinBox->setValue(ctrl::time::Scaler::defaultZoomValue());
     mZoomSpinBox->setAlignment(Qt::AlignCenter);
-    mZoomSpinBox->setToolTip(tr("Timeline zoom (pixels per frame). Use the wheel or drag vertically."));
+    mZoomSpinBox->setToolTip(tr("Timeline zoom percentage. Use the wheel or drag vertically."));
     mZoomSpinBox->setGeometry(
         kButtonMargin, kButtonMargin, 2 * kButtonSize + kButtonSpacing, kButtonSize
     );

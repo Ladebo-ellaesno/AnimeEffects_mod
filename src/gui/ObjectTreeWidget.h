@@ -34,7 +34,6 @@ public:
     void selectNode(core::ObjectNode* aNode);
     void importLayers();
     void exportSelectedLayers();
-    void setScrollValue(int aValue);
 
 public:
     // signals
@@ -42,6 +41,7 @@ public:
     util::Signaler<void(QTreeWidgetItem*)> onTreeViewUpdated;
     util::Signaler<void(core::ObjectNode*)> onSelectionChanged;
     util::Signaler<void(int)> onScrollUpdated;
+    util::Signaler<void(int)> onHorizontalPanRequested;
 
     // for Notifiers
     void notifyViewUpdated();
@@ -64,6 +64,14 @@ private:
     virtual void rowsInserted(const QModelIndex& aParent, int aStart, int aEnd);
     virtual void scrollContentsBy(int aDx, int aDy);
     virtual void resizeEvent(QResizeEvent* aEvent);
+    virtual void enterEvent(QEvent* aEvent);
+    virtual void focusOutEvent(QFocusEvent* aEvent);
+    virtual bool eventFilter(QObject* aWatched, QEvent* aEvent);
+    virtual void keyPressEvent(QKeyEvent* aEvent);
+    virtual void keyReleaseEvent(QKeyEvent* aEvent);
+    virtual void mousePressEvent(QMouseEvent* aEvent);
+    virtual void mouseMoveEvent(QMouseEvent* aEvent);
+    virtual void mouseReleaseEvent(QMouseEvent* aEvent);
     virtual void scrollTo(const QModelIndex& aIndex, ScrollHint aHint);
 
     void createTree(core::ObjectTree* aTree);
@@ -118,6 +126,9 @@ private:
     QAction* mImportPSDSequenceAction;
     QAction* mExportCurrentFrameAction;
     QAction* mDeleteAction;
+    bool mSpacePressed;
+    bool mPanningTimeline;
+    int mLastPanX;
 };
 
 } // namespace gui

@@ -49,7 +49,6 @@ public:
     util::Signaler<void(const OnionSkinSettings&)> onOnionSkinSettingsChanged;
     util::Signaler<void()> onOnionSkinSetupRequested;
     util::Signaler<void(int)> onZoomChanged;
-    util::Signaler<void(int)> onVerticalScrollChanged;
 
 
 public:
@@ -58,6 +57,7 @@ public:
     void onSelectionChanged(core::ObjectNode* aRepresent);
     void onProjectAttributeUpdated();
     void triggerOnTimeFormatChanged();
+    void panHorizontal(int aDelta);
 
 private:
     virtual void mouseMoveEvent(QMouseEvent* aEvent);
@@ -75,7 +75,6 @@ private:
     void updateCamera();
     void updateCursor(const core::AbstractCursor& aCursor);
     void zoomAt(int aDelta, int aCursorX);
-    void panTimeline(const QPoint& aDelta);
     void onPlayBackUpdated();
     void onThemeUpdated(theme::Theme&);
     int navigationStartFrame() const;
